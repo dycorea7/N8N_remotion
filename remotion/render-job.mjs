@@ -119,6 +119,9 @@ if (job.music_url) {
   } catch (e) { warnings.push('배경음악 생략: ' + e.message); }
 }
 
+// 쇼츠 썸네일 배경(클립 한 프레임)도 public에 있어야 하므로 번들 전에 뽑아 둔다
+const thumbBg = job.thumbnail && job.thumbnail.text ? pickThumbBg() : undefined;
+
 // public 파일을 다 놓은 뒤에 번들해야 staticFile로 읽힌다
 console.log(`assets ready (${((Date.now() - t0) / 1000).toFixed(0)}s) — images ${imgOk} ok / ${imgFail} failed, clips ${clipOk} ok / ${clipFail} failed`);
 const serveUrl = await bundle({ entryPoint: path.join(__dirname, 'src/index.ts'), publicDir: path.join(__dirname, 'public') });
@@ -150,7 +153,7 @@ function pickThumbBg() {
 let thumbPath = null;
 if (job.thumbnail && job.thumbnail.text) {
   try {
-    const tp = { category: props.category, lang: props.lang, text: String(job.thumbnail.text).slice(0, 40), highlight: job.thumbnail.highlight || [], badge: String(job.thumbnail.badge || '').slice(0, 14), src: pickThumbBg() };
+    const tp = { category: props.category, lang: props.lang, text: String(job.thumbnail.text).slice(0, 40), highlight: job.thumbnail.highlight || [], badge: String(job.thumbnail.badge || '').slice(0, 14), src: thumbBg };
     const still = await selectComposition({ serveUrl, id: isLong ? 'Thumb' : 'ThumbShort', inputProps: tp, browserExecutable: BROWSER, timeoutInMilliseconds: 120000 });
     thumbPath = outArg.replace(/\.mp4$/, '') + '.jpg';
     await renderStill({ serveUrl, composition: still, inputProps: tp, output: thumbPath, imageFormat: 'jpeg', jpegQuality: isLong ? 90 : 85, browserExecutable: BROWSER, timeoutInMilliseconds: 120000 });
