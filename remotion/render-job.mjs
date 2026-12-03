@@ -13,6 +13,7 @@ import { bundle } from '@remotion/bundler';
 import { renderMedia, renderStill, selectComposition } from '@remotion/renderer';
 import { prepare } from './lib/prepare.mjs';
 import { sliceLongJob } from './lib/slice.mjs';
+import { probeDuration, sceneDurations, clipAlignment } from './lib/cliptiming.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const [, , jobArg, outArg] = process.argv;
@@ -104,6 +105,18 @@ if (job.thumbnail && /^https?:\/\//.test(String(job.thumbnail.src || ''))) {
     fs.writeFileSync(path.join(dir, name), await fetchBuf(job.thumbnail.src, 20e6));
     thumbSrc = `${rel}/${name}`;
   } catch (e) { warnings.push('썸네일 이미지 실패 → 장면 이미지 사용: ' + e.message); }
+}
+
+// ── 드라마 쇼츠(no_voice): 장면 길이를 클립 실제 길이에 맞춘다 (5초·8초 클립이 섞여도 끝 화면이 멈추지 않게) ──
+if (job.no_voice) {
+  const sc = (job.scenes || []).filter(s => s && String(s.narration || '').trim());
+  const secs = sc.map(s => {
+    const v = s.visual || {};
+    return v.type === 'image' && v.video && !/^https?:/.test(v.video) ? probeDuration(path.join(__dirname, 'public', v.video)) : null;
+  });
+  const al = clipAlignment(sc.map(s => String(s.narration).trim()), sceneDurations(secs));
+  job.alignment = al;
+  console.log('clip timing: ' + secs.map(x => (x ? x.toFixed(2) : '-')).join(' / ') + ' → ' + al.total.toFixed(1) + 's');
 }
 
 const props = prepare(job);
