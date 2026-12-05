@@ -323,14 +323,19 @@ const ImageScene: React.FC<P> = ({ scene, theme, lang, index, durationInFrames }
   const v = scene.visual;
   const frame = useCurrentFrame();
   const p = interpolate(frame, [0, durationInFrames], [0, 1], { extrapolateRight: 'clamp' });
+  // 드라마 클립(배우 소리 사용): 카메라 무빙이 이미 있고 얼굴이 잘리면 안 되므로 확대·이동을 하지 않는다
+  const drama = !!(v as any).clipAudio;
   const zoomIn = index % 2 === 0;
-  const scale = zoomIn ? 1.04 + 0.12 * p : 1.16 - 0.12 * p;
+  const scale = drama ? 1 : zoomIn ? 1.04 + 0.12 * p : 1.16 - 0.12 * p;
   const dirs = [[-1, 0], [1, 0], [0, -1], [0, 1]];
   const [dx, dy] = dirs[index % dirs.length];
-  const tx = dx * 40 * (p - 0.5), ty = dy * 50 * (p - 0.5);
+  const tx = drama ? 0 : dx * 40 * (p - 0.5), ty = drama ? 0 : dy * 50 * (p - 0.5);
   const len = (v.text || '').length;
   const landscape = useLandscape();
   const size = landscape ? (lang === 'ko' ? (len > 14 ? 70 : 84) : (len > 24 ? 62 : 76)) : lang === 'ko' ? (len > 14 ? 78 : 92) : (len > 24 ? 70 : 84);
+  // 드라마 첫 장면 제목 카드: 얼굴을 가리지 않게 화면 맨 위에 작게, 2.5초 뒤 사라진다
+  const { fps } = useVideoConfig();
+  const titleFade = drama ? interpolate(frame, [fps * 2.5, fps * 3.1], [1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' }) : 1;
   return (
     <AbsoluteFill>
       <AbsoluteFill style={{ transform: `scale(${scale}) translate(${tx}px, ${ty}px)` }}>
@@ -342,8 +347,10 @@ const ImageScene: React.FC<P> = ({ scene, theme, lang, index, durationInFrames }
       {v.text && !(v as any).overlay && (
         <AbsoluteFill style={landscape
           ? { top: 70, height: 260, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 220px' }
-          : { top: 250, height: 420, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 70px' }}>
-          <KineticText text={v.text} highlight={v.highlight} theme={theme} size={size} lang={lang} delay={6} />
+          : drama
+            ? { top: 70, height: 170, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 90px', opacity: titleFade }
+            : { top: 250, height: 420, display: 'flex', alignItems: 'center', justifyContent: 'center', padding: '0 70px' }}>
+          <KineticText text={v.text} highlight={v.highlight} theme={theme} size={drama && !landscape ? Math.round(size * 0.68) : size} lang={lang} delay={6} />
         </AbsoluteFill>
       )}
     </AbsoluteFill>
