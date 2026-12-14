@@ -16,11 +16,18 @@ export type Visual = {
 export type Scene = { start: number; end: number; narration: string; words: Word[]; visual: Visual; chapter?: number };
 export type Caption = { start: number; end: number; words: Word[] };
 export type Chapter = { title: string; start: number };
+/** 자막 모양 (job.caption_style). 없으면 classic 기본값 */
+export type CaptionStyle = {
+  topPct?: number; fontSize?: number; strokePx?: number; shadow?: boolean;
+  animate?: boolean; highlight?: boolean;
+  maxChars?: number; maxWords?: number; lead?: number; hold?: number;
+};
 export type ShortProps = {
   fps: number; durationInFrames: number; lang: 'ko' | 'en'; category: string;
   scenes: Scene[]; captions: Caption[];
   audioSrc?: string; musicSrc?: string; musicVolume?: number; title?: string;
   chapters?: Chapter[];
+  captionStyle?: CaptionStyle;
   /** 채널 로고 (왼쪽 위). 기본: 가로 영상이면 표시, false면 끔 */
   logo?: boolean;
   style?: 'classic' | 'glyph' | 'hud' | 'pop' | 'keynote' | 'editorial' | 'bank' | 'flat' | 'isometric' | 'whiteboard' | 'neon' | 'ai';

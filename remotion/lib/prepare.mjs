@@ -26,9 +26,9 @@ export function wordsFromAlignment(chars, starts, ends) {
 }
 
 /** 자막 묶음: 한 줄에 읽기 좋은 길이로. 문장부호나 장면 경계에서 끊는다. */
-export function chunkCaptions(words, lang, sceneBreaks) {
-  const maxChars = lang === 'ko' ? 12 : 18;
-  const maxWords = lang === 'ko' ? 3 : 4;
+export function chunkCaptions(words, lang, sceneBreaks, opts = {}) {
+  const maxChars = opts.maxChars || (lang === 'ko' ? 12 : 18);
+  const maxWords = opts.maxWords || (lang === 'ko' ? 3 : 4);
   const chunks = [];
   let cur = [];
   const flush = () => { if (cur.length) { chunks.push({ start: cur[0].start, end: cur[cur.length - 1].end, words: cur.map(w => ({ text: w.text, start: w.start, end: w.end })) }); cur = []; } };
@@ -40,12 +40,32 @@ export function chunkCaptions(words, lang, sceneBreaks) {
     if (/[.!?。…,，:;]["”’」]?$/.test(w.text)) flush();
   }
   flush();
-  // 자막이 다음 묶음 직전까지 남아 있게 (깜빡임 방지, 최대 0.6초)
+  // 자막이 다음 묶음 직전까지 남아 있게 (깜빡임 방지, 기본 최대 0.6초)
+  // opts.lead: 첫 단어보다 먼저 켜기(초). opts.hold: 다음 묶음까지 남겨 둘 최대 시간(초).
+  const lead = opts.lead || 0, hold = opts.hold || 0.6;
+  for (const c of chunks) c.start = Math.max(0, c.start - lead);
   for (let i = 0; i < chunks.length; i++) {
     const next = chunks[i + 1];
-    chunks[i].end = next ? Math.min(next.start, chunks[i].end + 0.6) : chunks[i].end + 0.6;
+    chunks[i].end = next ? Math.min(next.start, chunks[i].end + hold) : chunks[i].end + 0.6;
   }
   return chunks;
+}
+
+/**
+ * 자막 모양 (선택). 없으면 기존 classic 그대로.
+ * job.caption_style: { top_pct, font_size, stroke_px, shadow, animate, highlight, max_chars, max_words, lead_sec, hold_sec }
+ */
+export function captionStyleFrom(v) {
+  if (!v || typeof v !== 'object') return undefined;
+  const n = (x, lo, hi) => { const k = Number(x); return Number.isFinite(k) ? Math.min(hi, Math.max(lo, k)) : undefined; };
+  const b = x => (typeof x === 'boolean' ? x : undefined);
+  const out = {
+    topPct: n(v.top_pct, 0.3, 0.9), fontSize: n(v.font_size, 40, 120), strokePx: n(v.stroke_px, 0, 16),
+    shadow: b(v.shadow), animate: b(v.animate), highlight: b(v.highlight),
+    maxChars: n(v.max_chars, 4, 24), maxWords: n(v.max_words, 1, 6), lead: n(v.lead_sec, 0, 0.5), hold: n(v.hold_sec, 0, 5),
+  };
+  Object.keys(out).forEach(k => out[k] === undefined && delete out[k]);
+  return Object.keys(out).length ? out : undefined;
 }
 
 /** 그래픽 장면 뒤 사진 배경: 받은 파일(job/...) 또는 URL일 때만 붙인다 */
@@ -208,11 +228,14 @@ export function prepare(req) {
   // 장면 경계 시각 = 그 장면 첫 단어의 시작
   const firstWordAt = ci => { const w = words.find(w => w.charEnd >= ci); return w ? w : null; };
   const breakChars = new Set();
+  // 장면 전환을 첫 단어보다 얼마나 먼저 할지 (기본 0.15초, job.scene_lead_sec로 0~0.5초)
+  const sceneLead = Number.isFinite(Number(req.scene_lead_sec)) ? Math.min(0.5, Math.max(0, Number(req.scene_lead_sec))) : 0.15;
+  const captionStyle = captionStyleFrom(req.caption_style);
   const times = sceneCharStarts.map((ci, i) => {
     if (i === 0) return 0;
     const w = firstWordAt(ci);
     if (w) breakChars.add(w.charStart);
-    return w ? Math.max(0, w.start - 0.15) : audioEnd * i / sceneCharStarts.length;
+    return w ? Math.max(0, w.start - sceneLead) : audioEnd * i / sceneCharStarts.length;
   });
 
   const scenes = scenesIn.map((s, i) => {
@@ -239,7 +262,8 @@ export function prepare(req) {
     lang,
     category: String(req.category || 'other'),
     scenes,
-    captions: chunkCaptions(words, lang, breakChars),
+    captions: chunkCaptions(words, lang, breakChars, captionStyle),
+    ...(captionStyle ? { captionStyle } : {}),
     alignmentExact: exact,
     title: clean(req.title, 90),
     style: ['glyph', 'hud', 'pop', 'keynote', 'editorial', 'bank', 'flat', 'isometric', 'whiteboard', 'neon', 'ai'].includes(req.style) ? req.style : 'classic',

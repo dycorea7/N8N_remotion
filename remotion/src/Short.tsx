@@ -73,7 +73,7 @@ export const Short: React.FC<ShortProps> = (props) => {
       {pop && props.scenes[sceneIndex] && <PopChrome type={props.scenes[sceneIndex].visual.type} index={sceneIndex} since={frame - Math.round(props.scenes[sceneIndex].start * fps)} light={isLight(blockOf(props.scenes[sceneIndex].visual.type, sceneIndex)[0])} />}
       {ed && <EditorialChrome index={sceneIndex} count={props.scenes.length} logo={logo} />}
       {bank && <BankChrome index={sceneIndex} count={props.scenes.length} logo={logo} />}
-      {bank ? <BankCaptions captions={props.captions} lang={props.lang} /> : ed ? <EditorialCaptions captions={props.captions} lang={props.lang} /> : pop ? <PopCaptions captions={props.captions} lang={props.lang} /> : hud ? <HudCaptions captions={props.captions} lang={props.lang} /> : <Captions captions={props.captions} theme={theme} lang={props.lang} />}
+      {bank ? <BankCaptions captions={props.captions} lang={props.lang} /> : ed ? <EditorialCaptions captions={props.captions} lang={props.lang} /> : pop ? <PopCaptions captions={props.captions} lang={props.lang} /> : hud ? <HudCaptions captions={props.captions} lang={props.lang} /> : <Captions captions={props.captions} theme={theme} lang={props.lang} opts={props.captionStyle} />}
       {!hud && !pop && !ed && !bank && landscape && props.chapters && props.chapters.length > 1 && <ChapterLabel chapters={props.chapters} t={t} theme={theme} left={logo ? LOGO_BOX.x + LOGO_BOX.w + 22 : 56} />}
       {logo && <ChannelLogo />}
       {/* 진행 바 */}
