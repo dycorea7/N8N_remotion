@@ -244,7 +244,8 @@ export function prepare(req) {
     const lo = sceneCharStarts[i], hi = i + 1 < sceneCharStarts.length ? sceneCharStarts[i + 1] : chars.length;
     const sceneWords = words.filter(w => w.charStart >= lo && w.charStart < hi).map(w => ({ text: w.text, start: w.start, end: w.end }));
     const chapter = Number.isInteger(s.chapter) ? s.chapter : undefined;
-    return { start, end, narration: narrations[i], words: sceneWords, visual: withBg(sanitizeVisual(s.visual, narrations[i]), s.visual), chapter };
+    const tag = clean(s.tag, 10);
+    return { start, end, narration: narrations[i], words: sceneWords, visual: withBg(sanitizeVisual(s.visual, narrations[i]), s.visual), chapter, ...(tag ? { tag } : {}) };
   }).filter(s => s.end - s.start > 0.3);
 
   // 롱폼 챕터: 각 챕터의 첫 장면 시작 시각 (유튜브 설명란 타임스탬프에도 쓴다)

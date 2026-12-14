@@ -4,6 +4,7 @@ import { Chapter, ShortProps } from './types';
 import { Theme, themeFor, SANS_FONT } from './theme';
 import { Background } from './Background';
 import { Captions } from './Captions';
+import { SceneTag } from './SceneTag';
 import { SceneView } from './scenes';
 import { loadFonts, loadTextFonts } from './fonts';
 import { GlyphFloor } from './glyph/GlyphFloor';
@@ -66,6 +67,14 @@ export const Short: React.FC<ShortProps> = (props) => {
         );
       })}
       </SkinWrap>
+      {/* 장면 라벨: 장면 확대·영상 움직임과 별개로 제자리에 고정 */}
+      {props.scenes.map((s, i) => {
+        if (!s.tag) return null;
+        const from = Math.round(s.start * fps);
+        const dur = Math.max(1, Math.round(s.end * fps) - from);
+        const ov = i < props.scenes.length - 1 ? Math.min(OVERLAP, Math.floor(dur / 3)) : 0;
+        return <Sequence key={'tag' + i} from={from} durationInFrames={dur + ov} name={`${i}:tag`}><SceneTag text={s.tag} durationInFrames={dur + ov} overlap={ov} /></Sequence>;
+      })}
       {glyph && <FilmFx />}
       {hud && <HudFilm dark={props.scenes[sceneIndex]?.visual.type === 'image'} />}
       {hud && <Chrome dark={props.scenes[sceneIndex]?.visual.type === 'image'} sceneIndex={sceneIndex} sceneCount={props.scenes.length} ticker={ticker} logo={logo} />}
