@@ -137,12 +137,15 @@ def thumbnail(tmp, frame_png, th, out):
     badge = th.get('badge') or ''
     parts = [f"[0:v]split[a][b];[a]scale=1280:720:force_original_aspect_ratio=increase,crop=1280:720,"
              f"boxblur=14:2,eq=brightness=-0.3[bg];[b]scale=-2:720[fg];[bg][fg]overlay=60:0"]
+    # 글자 칸 너비(세로 영상 오른쪽) ≈ 720px. 한글 한 글자 ≈ 글자 크기만큼 넓다 → 긴 줄은 줄여서 넣는다
+    longest = max([len(l.replace(' ', '')) + 0.4 * l.count(' ') for l in lines[:3]] or [1])
+    size = int(max(64, min(104, 720 / max(1, longest))))
     y = 150
     for i, line in enumerate(lines[:3]):
         tf = textfile(tmp, f'thumb_{i}.txt', line)
         color = 'white' if i % 2 == 0 else '0xFFD54A'
-        parts.append(drawtext(tf, FONT_BLACK, 104, y, color=color, x='w-text_w-60', border=9))
-        y += 140
+        parts.append(drawtext(tf, FONT_BLACK, size, y, color=color, x='w-text_w-60', border=9))
+        y += int(size * 1.35)
     if badge:
         tf = textfile(tmp, 'thumb_badge.txt', badge)
         parts.append(drawtext(tf, FONT_BLACK, 56, 600, x='w-text_w-60', border=0,
