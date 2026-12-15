@@ -1,0 +1,87 @@
+name: Compile Drama
+
+# 완결된 AI 드라마 회차(9:16)를 16:9 몰아보기 롱폼 한 편으로 이어 붙인다.
+# n8n이 GitHub API로 실행한다 (workflow_dispatch).
+# job_url   : n8n이 드라이브에 올린 몰아보기 job.json 다운로드 링크
+# resume_url: 끝나면 결과를 알려 줄 n8n Wait 노드 주소
+on:
+  workflow_dispatch:
+    inputs:
+      job_id:
+        description: job id
+        required: true
+      job_url:
+        description: compilation job.json download URL
+        required: true
+      resume_url:
+        description: n8n resume webhook URL
+        required: true
+
+permissions:
+  contents: write
+
+concurrency:
+  group: compile-${{ inputs.job_id }}
+  cancel-in-progress: false
+
+jobs:
+  compile:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    env:
+      JOB_ID: ${{ inputs.job_id }}
+      JOB_URL: ${{ inputs.job_url }}
+      RESUME_URL: ${{ inputs.resume_url }}
+      GH_TOKEN: ${{ github.token }}
+      RELEASE_TAG: renders
+      FONT_DIR: ${{ github.workspace }}/fonts
+      X264_PRESET: medium
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Install Korean fonts and ffmpeg
+        timeout-minutes: 10
+        run: |
+          mkdir -p "$FONT_DIR"
+          for w in Bold Black; do
+            curl -fsSL --retry 3 --max-time 120 -o "$FONT_DIR/NotoSansKR-$w.otf" \
+              "https://raw.githubusercontent.com/notofonts/noto-cjk/main/Sans/SubsetOTF/KR/NotoSansKR-$w.otf"
+          done
+          if ! command -v ffmpeg >/dev/null; then
+            curl -fsSL --retry 3 --max-time 300 -o /tmp/ff.tar.xz https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz
+            mkdir -p /tmp/ff && tar -xJf /tmp/ff.tar.xz -C /tmp/ff --strip-components=1 && sudo cp /tmp/ff/bin/ffmpeg /tmp/ff/bin/ffprobe /usr/local/bin/
+          fi
+          ffmpeg -version | head -1
+
+      - name: Compile
+        run: |
+          SAFE_ID=$(echo "$JOB_ID" | tr -cd 'a-zA-Z0-9_-' | cut -c1-40)
+          echo "SAFE_ID=$SAFE_ID" >> "$GITHUB_ENV"
+          mkdir -p out
+          curl -fsSL --retry 3 -o job.json "$JOB_URL"
+          python3 remotion/tools/compile_drama.py job.json "out/$SAFE_ID.mp4"
+
+      - name: Upload to release
+        run: |
+          gh release view "$RELEASE_TAG" >/dev/null 2>&1 || gh release create "$RELEASE_TAG" --title "Rendered shorts" --notes "n8n Motion Shorts 렌더 결과 (7일 뒤 자동 삭제)"
+          gh release upload "$RELEASE_TAG" "out/$SAFE_ID.mp4" "out/$SAFE_ID.jpg" --clobber
+          ASSET_ID=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/$RELEASE_TAG" --jq ".assets[] | select(.name==\"$SAFE_ID.mp4\") | .id")
+          THUMB_ASSET_ID=$(gh api "repos/${GITHUB_REPOSITORY}/releases/tags/$RELEASE_TAG" --jq ".assets[] | select(.name==\"$SAFE_ID.jpg\") | .id")
+          echo "ASSET_ID=$ASSET_ID" >> "$GITHUB_ENV"
+          echo "THUMB_ASSET_ID=$THUMB_ASSET_ID" >> "$GITHUB_ENV"
+
+      - name: Notify n8n (done)
+        run: |
+          jq --arg asset_id "$ASSET_ID" --arg thumb_asset_id "$THUMB_ASSET_ID" --arg repo "$GITHUB_REPOSITORY" \
+             --arg run_url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+             '. + {asset_id: $asset_id, thumb_asset_id: $thumb_asset_id, repo: $repo, run_url: $run_url}' "out/$SAFE_ID.mp4.result.json" > payload.json
+          cat payload.json
+          curl -sS --fail-with-body --retry 3 -X POST -H 'content-type: application/json' --data @payload.json "$RESUME_URL"
+
+      - name: Notify n8n (failed)
+        if: failure()
+        run: |
+          jq -n --arg job_id "$JOB_ID" \
+             --arg run_url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
+             '{status: "error", job_id: $job_id, error: "GitHub Actions 몰아보기 실패 — 로그 확인", run_url: $run_url}' > fail.json
+          curl -sS --retry 3 -X POST -H 'content-type: application/json' --data @fail.json "$RESUME_URL" || true
