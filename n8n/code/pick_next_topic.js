@@ -90,7 +90,7 @@ const scored = pending.map(function (r) {
   if (String(r.Source || '').trim() === 'longform') { s += 500 + Math.min(100, Math.max(0, (Number(r.row_number) || 0) - (maxRow - 100))); why.push('롱폼 관련 쇼츠'); }
   // 조회수가 안 나와 비공개한 쇼츠의 리메이크(Weekly Shorts Remake가 주 2편 추가) → 그 주 안에 나가도록 가산
   if (String(r.Source || '').trim() === 'remake') { s += 50; why.push('리메이크'); }
-  if (isRedo(r)) { s += 300; why.push('다시 제작'); }
+  if (isRedo(r)) { s += 1000; why.push('다시 제작'); } // 롱폼 파생(+600까지)보다 항상 먼저
   if (isSeries(r)) { s -= 1000; why.push('시리즈는 하루 한 편 따로'); }
   // 리메이크 규칙: 원본을 올린 지 이틀은 쉬었다가, 원본과 다른 각도일 때만, 원본이 약한 테마면 그 테마를 벗어났을 때만
   if (isRemake(r)) {
