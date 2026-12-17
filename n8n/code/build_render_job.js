@@ -14,10 +14,22 @@ const STYLE_BY_CATEGORY = { wealth: 'bank' };
 //  - 카테고리 고정: STYLE_BY_CATEGORY (돈·경제 = bank)
 //  - 설교·성경: 항상 classic
 //  - 나머지: Claude가 주제에 맞다고 고른 스타일(hud / classic / pop / keynote / editorial). 'either'면 다섯 가지를 날마다 돌아가며 쓴다
-const ROTATION = ['classic', 'hud', 'pop', 'keynote', 'editorial'];
+// 2026-11-13: 새 스킨 추가 — 'whiteboard' = 흰 보드·손글씨·흔들리는 선 / 'flat' = 크림 배경 플랫 일러스트 / 'ai' = AI 일러스트(신카이풍) 배경
+const ROTATION = ['classic', 'hud', 'pop', 'keynote', 'editorial', 'whiteboard', 'flat', 'ai'];
+// Claude가 고른 스타일 원문 (Parse Script JSON은 옛 목록만 알아서 새 스타일을 either로 바꾼다 → 여기서 응답을 직접 읽는다)
+function rawStyle() {
+  try {
+    const c = $('Claude - Script & Motion Design').first().json.content;
+    const t = (Array.isArray(c) ? c : []).map(x => x && x.text || '').join('');
+    const m = t.match(/"style"\s*:\s*"([a-z]+)"/i);
+    return m ? m[1].toLowerCase() : '';
+  } catch (e) { return ''; }
+}
 function pickStyle(p) {
   if (STYLE_BY_CATEGORY[p.category]) return STYLE_BY_CATEGORY[p.category];
   if (p.format === 'sermon' || p.category === 'bible') return 'classic';
+  const raw = rawStyle();
+  if (ROTATION.includes(raw)) return raw;
   if (ROTATION.includes(p.styleFit)) return p.styleFit;
   return ROTATION[Math.floor(Date.now() / 86400000) % ROTATION.length];
 }
@@ -80,6 +92,18 @@ Object.keys(footage).forEach(k => {
   if (!s.visual.src) s.visual.src = f.poster;
   clips++;
 });
+// 첫 장면만 영상: fal Seedance가 첫 장면 그림으로 만든 5초 영상 (이미지 장면 = video, 그래픽 장면 = 뒤 배경 bgVideo). 실패하면 그림 그대로
+let firstClip = '';
+try {
+  const fc = $('fal.ai Image to Video').first().json;
+  firstClip = (fc && fc.video && fc.video.url) || '';
+  if (!firstClip) console.log('첫 장면 영상 실패 → 그림으로: ' + JSON.stringify((fc && (fc.error || fc.detail)) || fc).slice(0, 200));
+} catch (e) { /* 첫 장면 그림이 없어 영상화를 건너뜀 */ }
+if (firstClip && scenes[0] && scenes[0].visual) {
+  const v0 = scenes[0].visual;
+  if (v0.type === 'image') { v0.video = firstClip; v0.videoStart = 0; clips++; }
+  else if (v0.type !== 'outro') { v0.bgVideo = firstClip; v0.bgVideoStart = 0; bgClips++; }
+}
 for (const s of scenes) if (s.visual) { delete s.visual.prompt; delete s.visual.bg; delete s.visual.footage; delete s.visual.bgFootage; } // 렌더러에는 필요 없음
 const textOnly = scenes.filter(s => { const v = s.visual || {}; return !['image', 'outro'].includes(v.type) && !v.bgSrc; }).length;
 // 처음-끝 이어짐: 마지막 장면 뒤에 첫 장면 그림을 깔아, 쇼츠가 다시 시작될 때 화면이 끊기지 않고 이어지게 한다
