@@ -13,8 +13,14 @@ const NO_PEOPLE_RE = /\b(no (people|person|humans?|figures?)|empty|unoccupied|no
 const POSE = 'standing on the floor with the whole body visible from head to feet, a few steps away from any furniture, hands relaxed naturally at the sides, anatomically correct hands with five fingers';
 function safetyFor(scene) {
   if (NO_PEOPLE_RE.test(scene) || !PERSON_RE.test(scene)) return 'empty scene with no human figures, ' + BASE_SAFETY;
-  return 'the person is a mature adult in their forties or older, wearing an everyday knit sweater or plain casual shirt, ' + POSE + ', ' + BASE_SAFETY;
+  return 'the person is a Korean adult in their forties or older with realistic Korean facial features, wearing an everyday knit sweater or plain casual shirt, ' + POSE + ', ' + BASE_SAFETY;
 }
+// 2026-12-18: 사람이 나오는 그림은 카테고리 화풍 대신 한국인 K드라마 실사로 (youtube-shorts-factory 스킬의 스타일 고정값). 사람이 없는 그림은 카테고리 화풍 그대로
+const hasPerson = scene => !NO_PEOPLE_RE.test(scene) && PERSON_RE.test(scene);
+const KDRAMA = {
+  prefix: 'A photorealistic still frame from a Korean drama',
+  suffix: 'Korean actor with realistic Korean facial features, K-drama cinematography, Korean drama lighting, warm cinematic colour grade, natural skin texture, shallow depth of field, hyperrealistic'
+};
 const FRAME = 'upright tall vertical portrait composition with a level horizon, main subject in the middle third, calm empty space at top and bottom';
 const SHINKAI = {
   prefix: 'An anime style illustration inspired by Makoto Shinkai',
@@ -73,7 +79,7 @@ const jobs = [];
   jobs.push({ json: {
     sceneIndex: i,
     body: {
-      prompt: style.prefix + '. ' + scene + ', ' + style.suffix + ', ' + FRAME + ', ' + safetyFor(scene),
+      prompt: (hasPerson(scene) ? KDRAMA : style).prefix + '. ' + scene + ', ' + (hasPerson(scene) ? KDRAMA : style).suffix + ', ' + FRAME + ', ' + safetyFor(scene),
       image_size: { width: 1080, height: 1920 },
       num_images: 1,
       enable_safety_checker: true
@@ -103,7 +109,7 @@ const SKIP_GRAPHIC_BG = ['whiteboard', 'flat'].includes(shortStyle());
   jobs.push({ json: {
     sceneIndex: i, kind: 'bg',
     body: {
-      prompt: style.prefix + '. ' + scene + ', ' + style.suffix + ', ' + FRAME + ', ' + BG_FRAME + ', ' + safetyFor(scene),
+      prompt: (hasPerson(scene) ? KDRAMA : style).prefix + '. ' + scene + ', ' + (hasPerson(scene) ? KDRAMA : style).suffix + ', ' + FRAME + ', ' + BG_FRAME + ', ' + safetyFor(scene),
       image_size: { width: 1080, height: 1920 },
       num_images: 1,
       enable_safety_checker: true
