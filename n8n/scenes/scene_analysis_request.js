@@ -1,4 +1,5 @@
 // 장면 벤치마크 1/2: 50만+ 영상을 Gemini가 직접 보고 장면 구성(컷 길이·화면 글자·그림/그래픽 비율·훅 연출·전개)을 분석하게 한다
+//  - 2026-12-18: youtube-shorts-factory 스킬의 포렌식 7축 추가 (3막 구조·감정 곡선·오픈 루프·말 없는 행동·페이오프·공유 동기·바이럴 점수)
 //  - 공개 유튜브 URL을 Gemini에 그대로 넘긴다 (영상 다운로드 없음)
 //  - 문장·대사는 옮기지 않고 '구조'만 받는다 (우리 대본은 항상 새로 쓴다)
 // ===== 설정 =====
@@ -28,6 +29,7 @@ Return JSON only, no code fences:
 "retention_devices": ["concrete techniques that keep people watching: open loops, numbered steps, pattern interrupts, zooms, sound effects..."],
 "audio": "voice tone, music mood, sound effects",
 "ending": "how it ends (loop, CTA, punchline, question)",
+"story": {"acts": [{"start": "m:ss", "end": "m:ss", "role": "setup / build / turn / payoff", "summary": "structure only, no wording"}], "emotion_curve": [{"time": "m:ss", "emotion": "curiosity / empathy / tension / worry / sadness / surprise / relief / warmth / awe / determination", "device": "what on screen or in the story causes it"}], "open_loops": ["each question the viewer is made to hold, when it opens and when it is paid"], "silent_hero": "does action or a visual show the feeling without words? how", "payoff": {"time": "m:ss", "device": "the final turn, reveal or punchline and how it lands"}, "share_trigger": "why viewers share it or comment (their own experience, tagging someone, disagreement...)", "viral_score": "1 to 10: share urge, comment pull, emotional intensity, rewatch, broad appeal"},
 "lessons": ["4 to 6 concrete, structural things we can apply in our own videos, e.g. a number on screen within the first 2 seconds"]}
 ${MODE === 'long' ? 'Segments: one per beat of those 6 minutes, at most 14; pacing and visual mix for that part.' : 'Segments: every distinct beat, at most 12.'} Write every value in English.`;
 return vids.map(v => ({ json: {
@@ -36,6 +38,6 @@ return vids.map(v => ({ json: {
   fallbackUrl: 'https://generativelanguage.googleapis.com/v1beta/models/' + FALLBACK_MODEL + ':generateContent',
   body: {
     contents: [{ role: 'user', parts: [Object.assign({ fileData: { fileUri: 'https://www.youtube.com/watch?v=' + v.videoId } }, CLIP), { text: prompt }] }],
-    generationConfig: { responseMimeType: 'application/json', temperature: 0.3, maxOutputTokens: 6000, mediaResolution: MODE === 'long' ? 'MEDIA_RESOLUTION_LOW' : 'MEDIA_RESOLUTION_MEDIUM' }
+    generationConfig: { responseMimeType: 'application/json', temperature: 0.3, maxOutputTokens: 9000, mediaResolution: MODE === 'long' ? 'MEDIA_RESOLUTION_LOW' : 'MEDIA_RESOLUTION_MEDIUM' }
   }
 } }));
