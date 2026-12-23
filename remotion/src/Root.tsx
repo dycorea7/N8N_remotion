@@ -2,6 +2,7 @@ import React from 'react';
 import { Composition, Still } from 'remotion';
 import { Short } from './Short';
 import { Thumb, ThumbShort } from './Thumb';
+import { Drawn } from './draw/Drawn';
 import { ShortProps, ThumbProps } from './types';
 
 const defaults: ShortProps = {
@@ -16,6 +17,8 @@ export const Root: React.FC = () => (
   <>
     {/* 쇼츠 9:16 */}
     <Composition id="Short" component={Short as any} width={1080} height={1920} fps={30} durationInFrames={150} defaultProps={defaults as any} calculateMetadata={meta} />
+    {/* 코드로 그린 장면 그림·애니메이션 (AI 그림 대신) */}
+    <Composition id="Drawn" component={Drawn as any} width={1080} height={1920} fps={30} durationInFrames={150} defaultProps={{ fps: 30, durationInFrames: 150, slots: [{ from: 0, dur: 150, draw: 'place=park; time=day; who=woman walk', seed: 1 }] } as any} calculateMetadata={meta} />
     {/* 롱폼 16:9 — 같은 장면 템플릿을 가로 배치로 그린다 */}
     <Composition id="Long" component={Short as any} width={1920} height={1080} fps={24} durationInFrames={150} defaultProps={{ ...defaults, fps: 24 } as any} calculateMetadata={meta} />
     {/* 롱폼 썸네일 */}

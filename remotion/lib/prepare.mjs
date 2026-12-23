@@ -224,6 +224,7 @@ export function prepare(req) {
     const visual = withBg(sanitizeVisual(s.visual, narrations[i]), s.visual);
     // 그림을 코드로 입체 영상으로 바꿀 장면 (render-job.mjs가 tools/parallax3d.py로 만든다)
     if (s.visual && s.visual.motion3d) visual.motion3d = true;
+    if (s.visual && s.visual.draw) visual.draw = String(s.visual.draw).slice(0, 400);
     return { start, end, narration: narrations[i], words: sceneWords, visual, chapter };
   }).filter(s => s.end - s.start > 0.3);
 

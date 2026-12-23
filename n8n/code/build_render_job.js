@@ -92,18 +92,16 @@ Object.keys(footage).forEach(k => {
   if (!s.visual.src) s.visual.src = f.poster;
   clips++;
 });
-// 첫 장면만 영상: fal Seedance가 첫 장면 그림으로 만든 5초 영상 (이미지 장면 = video, 그래픽 장면 = 뒤 배경 bgVideo). 실패하면 그림 그대로
-let firstClip = '';
-try {
-  const fc = $('fal.ai Image to Video').first().json;
-  firstClip = (fc && fc.video && fc.video.url) || '';
-  if (!firstClip) console.log('첫 장면 영상 실패 → 그림으로: ' + JSON.stringify((fc && (fc.error || fc.detail)) || fc).slice(0, 200));
-} catch (e) { /* 첫 장면 그림이 없어 영상화를 건너뜀 */ }
-if (firstClip && scenes[0] && scenes[0].visual) {
-  const v0 = scenes[0].visual;
-  if (v0.type === 'image') { v0.video = firstClip; v0.videoStart = 0; clips++; }
-  else if (v0.type !== 'outro') { v0.bgVideo = firstClip; v0.bgVideoStart = 0; bgClips++; }
-}
+// 첫 장면만 영상: AI 영상 모델을 쓰지 않고, 렌더러가 첫 장면 그림을 코드로 입체 카메라 영상으로 만든다 (remotion/tools/parallax3d.py, 비용 0원)
+// 다른 장면도 움직이게 하려면 MOTION_SCENES를 늘린다 (예: 3 = 앞 세 장면, 99 = 전부). 실패한 장면은 그림 그대로 나온다
+const MOTION_SCENES = 1;
+let motion3d = 0;
+scenes.slice(0, MOTION_SCENES).forEach(s => {
+  const v = s.visual;
+  if (!v || v.type === 'outro') return;
+  const pic = v.type === 'image' ? v.src : v.bgSrc, vid = v.type === 'image' ? v.video : v.bgVideo;
+  if (pic && !vid) { v.motion3d = true; motion3d++; }
+});
 for (const s of scenes) if (s.visual) { delete s.visual.prompt; delete s.visual.bg; delete s.visual.footage; delete s.visual.bgFootage; } // 렌더러에는 필요 없음
 const textOnly = scenes.filter(s => { const v = s.visual || {}; return !['image', 'outro'].includes(v.type) && !v.bgSrc; }).length;
 // 처음-끝 이어짐: 마지막 장면 뒤에 첫 장면 그림을 깔아, 쇼츠가 다시 시작될 때 화면이 끊기지 않고 이어지게 한다
@@ -134,10 +132,10 @@ const job = {
   music_url: musicUrl, music_volume: MUSIC_VOLUME, style: pickStyle(p)
 };
 const text = JSON.stringify(job);
-console.log('job ' + jobId + ' | style ' + job.style + ' (fit ' + (p.styleFit || '-') + ') | ' + Math.round(text.length / 1024) + 'KB | 실사 영상 ' + clips + ' + 그래픽 뒤 ' + bgClips + ' | AI 그림 ' + imagesOk + ' ok / ' + imagesFailed + ' failed | 글씨만 나오는 장면 ' + textOnly + ' | music: ' + musicName);
+console.log('job ' + jobId + ' | style ' + job.style + ' (fit ' + (p.styleFit || '-') + ') | ' + Math.round(text.length / 1024) + 'KB | 실사 영상 ' + clips + ' + 그래픽 뒤 ' + bgClips + ' | 코드 입체 영상 ' + motion3d + ' | AI 그림 ' + imagesOk + ' ok / ' + imagesFailed + ' failed | 글씨만 나오는 장면 ' + textOnly + ' | music: ' + musicName);
 if (failures.length) console.log('image failures: ' + failures.join(' | '));
 
 return [{
-  json: { jobId, repo: GITHUB_REPO, branch: GITHUB_BRANCH, imagesOk, imagesFailed, clips: clips + bgClips, textOnly, musicName, sceneTypes: scenes.map(s => s.visual && s.visual.video ? 'video' : s.visual && s.visual.src ? 'image' : (s.visual && s.visual.type === 'image' ? 'headline' : s.visual && s.visual.type)).join(' → ') },
+  json: { jobId, repo: GITHUB_REPO, branch: GITHUB_BRANCH, imagesOk, imagesFailed, clips: clips + bgClips, motion3d, textOnly, musicName, sceneTypes: scenes.map(s => s.visual && s.visual.video ? 'video' : s.visual && s.visual.src ? 'image' : (s.visual && s.visual.type === 'image' ? 'headline' : s.visual && s.visual.type)).join(' → ') },
   binary: { data: { data: Buffer.from(text, 'utf8').toString('base64'), mimeType: 'application/json', fileName: jobId + '.json' } }
 }];

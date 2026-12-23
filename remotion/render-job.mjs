@@ -96,6 +96,16 @@ await Promise.all((job.scenes || []).map(async (s, i) => {
   }
 }));
 
+// ── 코드로 그리는 장면(visual.draw): 그림 파일 자리를 먼저 잡아 둔다 → prepare가 그림 있는 장면으로 다룬다 ──
+let drawnOk = 0, drawError = '';
+(job.scenes || []).forEach((s, i) => {
+  const v = s && s.visual;
+  if (!v || !v.draw || v.type === 'chapter') return;
+  const key = v.type === 'image' ? 'src' : 'bgSrc';
+  if (v[key] || v.video || v.bgVideo) { delete v.draw; return; } // 이미 그림·영상이 있으면 그것을 쓴다
+  v[key] = `${rel}/draw_${i}.jpg`;
+});
+
 // ── 썸네일 배경 이미지 (롱폼·쇼츠 공통: job.thumbnail.src가 URL이면 받아 둔다) ──
 const isLong = job.format === 'long';
 let thumbSrc = '';
@@ -119,7 +129,39 @@ if (job.no_voice) {
   console.log('clip timing: ' + secs.map(x => (x ? x.toFixed(2) : '-')).join(' / ') + ' → ' + al.total.toFixed(1) + 's');
 }
 
-const props = prepare(job);
+let props = prepare(job);
+
+// ── 코드 그림 렌더: 장면마다 그린 애니메이션을 영상 하나(drawn.mp4)로 이어 만들고, 장면은 자기 구간만 재생한다 ──
+let serveUrl = '';
+const makeBundle = () => bundle({ entryPoint: path.join(__dirname, 'src/index.ts'), publicDir: path.join(__dirname, 'public') });
+const drawn = props.scenes.map((s, i) => ({ s, i })).filter(x => x.s.visual.draw);
+if (drawn.length) {
+  const td = Date.now();
+  try {
+    if (job.format === 'long') throw new Error('가로 영상은 아직 지원하지 않습니다');
+    const seed = [...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 9973;
+    let from = 0;
+    const slots = drawn.map(({ s, i }) => { const dur = Math.ceil((s.end - s.start + 0.5) * props.fps); const x = { from, dur, draw: s.visual.draw, seed: seed + i }; from += dur; return x; });
+    const input = { fps: props.fps, durationInFrames: from, slots };
+    serveUrl = await makeBundle();
+    const comp = await selectComposition({ serveUrl, id: 'Drawn', inputProps: input, browserExecutable: BROWSER, timeoutInMilliseconds: 120000 });
+    const film = path.join(dir, 'drawn.mp4');
+    await renderMedia({ serveUrl, composition: comp, inputProps: input, codec: 'h264', crf: 20, muted: true, imageFormat: 'jpeg', jpegQuality: 92, concurrency: '100%', outputLocation: film, browserExecutable: BROWSER, timeoutInMilliseconds: 120000 });
+    drawn.forEach(({ s }, k) => {
+      const v = s.visual, pic = v.type === 'image' ? v.src : v.bgSrc, at = (slots[k].from + Math.min(slots[k].dur - 2, Math.round(1.4 * props.fps))) / props.fps;
+      const r = spawnSync('ffmpeg', ['-hide_banner', '-nostdin', '-y', '-ss', at.toFixed(3), '-i', film, '-frames:v', '1', '-q:v', '2', path.join(__dirname, 'public', pic)], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
+      if (r.status !== 0) throw new Error('그림 뽑기 실패: ' + String(r.stderr || r.error || '').slice(-200));
+      if (v.type === 'image') { v.video = `${rel}/drawn.mp4`; v.videoStart = slots[k].from / props.fps; } else { v.bgVideo = `${rel}/drawn.mp4`; v.bgVideoStart = slots[k].from / props.fps; }
+      drawnOk++;
+    });
+    console.log(`코드 그림 ${drawnOk}장면, ${(from / props.fps).toFixed(1)}초 (${((Date.now() - td) / 1000).toFixed(0)}초 걸림)`);
+  } catch (e) { // 그림이 실패해도 글자 장면으로 렌더는 계속한다
+    drawError = String((e && e.message) || e).slice(0, 300); drawnOk = 0;
+    warnings.push('코드 그림 실패 → 그림 없이: ' + drawError);
+    (job.scenes || []).forEach(s => { const v = s && s.visual; if (v && v.draw) { delete v.draw; delete v.src; delete v.bgSrc; } });
+    props = prepare(job);
+  }
+}
 if (!job.no_voice) props.audioSrc = `${rel}/voice.mp3`;
 
 // ── 입체 영상(visual.motion3d): AI 영상 모델 없이 그림 한 장을 코드로 움직인다 (tools/parallax3d.py) ──
@@ -138,7 +180,8 @@ props.scenes.forEach((s, i) => {
   if (r.status === 0 && fs.existsSync(path.join(__dirname, 'public', out))) {
     if (isImg) { v.video = out; v.videoStart = 0; } else { v.bgVideo = out; v.bgVideoStart = 0; }
     motionOk++;
-    if (r.stderr) warnings.push(`장면 ${i + 1} ${r.stderr.trim().split('\n')[0].slice(0, 160)}`);
+    const note = String(r.stderr || '').split('\n').find(l => l.startsWith('깊이 모델')); // 모델 없이 간단한 깊이로 만든 경우만 알린다
+    if (note) warnings.push(`장면 ${i + 1} ${note.slice(0, 160)}`);
     console.log(`장면 ${i + 1} ${r.stdout.trim()}`);
   } else {
     motionFail++;
@@ -161,7 +204,9 @@ const thumbBg = job.thumbnail && job.thumbnail.text ? pickThumbBg() : undefined;
 
 // public 파일을 다 놓은 뒤에 번들해야 staticFile로 읽힌다
 console.log(`assets ready (${((Date.now() - t0) / 1000).toFixed(0)}s) — images ${imgOk} ok / ${imgFail} failed, clips ${clipOk} ok / ${clipFail} failed`);
-const serveUrl = await bundle({ entryPoint: path.join(__dirname, 'src/index.ts'), publicDir: path.join(__dirname, 'public') });
+// 코드 그림 때문에 이미 번들했으면 그 뒤에 생긴 파일(그림·음악·썸네일 배경)만 옮겨 넣는다
+if (serveUrl) fs.cpSync(dir, path.join(serveUrl, 'public', rel), { recursive: true });
+else serveUrl = await makeBundle();
 const composition = await selectComposition({ serveUrl, id: isLong ? 'Long' : 'Short', inputProps: props, browserExecutable: BROWSER, timeoutInMilliseconds: 120000 });
 
 // 썸네일은 영상보다 먼저 만든다 (렌더가 길어서 실패하면 원인 파악이 늦어지지 않게)
@@ -246,6 +291,7 @@ const result = {
   images: { ok: imgOk, failed: imgFail },
   clips: { ok: clipOk, failed: clipFail },
   motion3d: { ok: motionOk, failed: motionFail },
+  drawn: { ok: drawnOk, error: drawError },
   loudness,
   warnings,
   source: job.source || null,
