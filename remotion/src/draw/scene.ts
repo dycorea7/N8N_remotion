@@ -9,13 +9,16 @@ type Built = { objs: string[]; p: Pal; pl: Place; who: { w: Who; x: number; h: n
 const cache = new Map<string, Built>();
 let grain: HTMLCanvasElement | null = null;
 
-function build(s: DrawSpec, seed: number): Built {
+function build(s: DrawSpec, seed: number, cast: number, low: boolean): Built {
   if (['hill', 'road'].includes(s.place)) s = { ...s, obj: s.obj.filter(o => o !== 'mountain') }; if (['forest', 'park'].includes(s.place)) s = { ...s, obj: s.obj.filter(o => o !== 'tree') };
-  const key = JSON.stringify(s) + seed; const hit = cache.get(key); if (hit) return hit;
+  const key = JSON.stringify(s) + seed + '/' + cast + low; const hit = cache.get(key); if (hit) return hit;
   const r = rng(seed * 7919 + 13), mood = s.who[0]?.mood || '', p = palette(s.time, mood), pl = (PLACES[s.place] || PLACES.abstract)(p, r, { weather: s.weather, time: s.time });
-  const base = s.shot === 'close' ? 1480 : s.shot === 'mid' ? 930 : 800, seat = (q: string) => ['sit', 'work', 'tired'].includes(q);
+  // low: 위쪽 절반에 글씨·카드가 올라가는 장면 → 인물·사물을 아래쪽에 작게 둔다
+  const base = low ? (s.shot === 'wide' ? 640 : 690) : s.shot === 'close' ? 1480 : s.shot === 'mid' ? 930 : 800, seat = (q: string) => ['sit', 'work', 'tired'].includes(q);
   const two = s.who.length === 2, has = s.obj.length > 0;
-  const who = s.who.map((q, i) => { const w = makeWho(q.kind, q.age, q.pose, q.mood, r, seed + i * 5 + 1, q.suit); let h = Math.min(base, two ? 840 : 1480) * (q.kind === 'woman' ? 0.955 : 1) * (q.kind === 'robot' ? 0.86 : 1); if (seat(q.pose)) h *= 1.1; if (q.pose === 'meditate') h *= 1.3; const x = two ? (i ? 768 : 312) : q.pose === 'work' ? 400 : has ? (seed % 2 ? 392 : 690) : seat(q.pose) ? 590 : 540; return { w, h, x, flip: two ? i === 1 && !(s.who.every(z => ['walk', 'run'].includes(z.pose))) : x > 560 && has }; });
+  const who = s.who.map((q, i) => { // 같은 영상 안에서는 같은 성별·나이대면 같은 사람(얼굴·머리·옷)이 나온다
+    const twin = i > 0 && s.who[0].kind === q.kind && (s.who[0].age >= 58) === (q.age >= 58) ? 50 : 0, id = cast * 31 + (q.kind === 'woman' ? 7 : 3) + (q.age >= 58 ? 11 : 0) + (q.suit ? 100 : 0) + twin;
+    const w = makeWho(q.kind, q.age, q.pose, q.mood, rng(id), id % 97 + i, q.suit); let h = Math.min(base, two ? 840 : 1480) * (q.kind === 'woman' ? 0.955 : 1) * (q.kind === 'robot' ? 0.86 : 1); if (seat(q.pose)) h *= 1.1; if (q.pose === 'meditate') h *= 1.3; const x = two ? (i ? 768 : 312) : q.pose === 'work' ? 400 : has ? (seed % 2 ? 392 : 690) : seat(q.pose) ? 590 : 540; return { w, h, x, flip: two ? i === 1 && !(s.who.every(z => ['walk', 'run'].includes(z.pose))) : x > 560 && has }; });
   const b: Built = { objs: s.obj, p, pl, who, seed, pan: (seed % 2 ? 1 : -1) * (s.shot === 'close' ? 0.5 : 1), push: seed % 3 === 2 ? -1 : 1, bits: Array.from({ length: 90 }, () => [r(), r(), r(), r()]) };
   if (cache.size > 3) cache.delete(cache.keys().next().value as string);   // 메모리: 앞 장면 레이어는 버린다
   cache.set(key, b); return b;
@@ -43,15 +46,15 @@ function weather(c: C2, kind: string, t: number, b: Built) {
   c.save(); c.globalCompositeOperation = 'screen'; P.slice(0, 26).forEach((q, i) => { const x = (q[0] * W + t * (8 + q[2] * 14) * (i % 2 ? 1 : -1) + W) % W, y = (q[1] * H - t * (10 + q[3] * 16) + H) % H; circ(c, x, y, 1.4 + q[2] * q[2] * 6, rgba(p.light, 0.12 + 0.2 * Math.abs(S(t * 1.3 + i)))); }); c.restore();
 }
 
-export function render(c: C2, s: DrawSpec, t: number, dur: number, seed: number) {
-  const b = build(s, seed); if (b.objs !== s.obj) s = { ...s, obj: b.objs }; const { p, pl } = b, u = clamp(t / Math.max(0.5, dur)), e = b.push > 0 ? u : 1 - u;
+export function render(c: C2, s: DrawSpec, t: number, dur: number, seed: number, cast = 1, low = false) {
+  const b = build(s, seed, cast, low); if (b.objs !== s.obj) s = { ...s, obj: b.objs }; const { p, pl } = b, u = clamp(t / Math.max(0.5, dur)), e = b.push > 0 ? u : 1 - u;
   c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; c.lineCap = 'round'; c.lineJoin = 'round';
   const cam = (d: number, f: () => void) => { const k = 1 + e * (0.03 + 0.1 * d), x = b.pan * (2 * u - 1) * 44 * d + S(t * 0.8) * 3 * d, y = S(t * 0.65 + 1) * 3 * d; c.save(); c.translate(W / 2 + x, 1150 + y); c.scale(k, k); c.translate(-W / 2, -1150); f(); c.restore(); };
   const lay = (l: Layer) => cam(l.d, () => { const q = l.drift ? (t * l.drift) % 60 - 30 : 0; c.drawImage(l.cv, -M + q, -M); });
   pl.layers.forEach(l => { lay(l); if (pl.live && pl.liveD != null && Math.abs(pl.liveD - l.d) < 0.001) cam(l.d, () => pl.live!(c, t, l.d)); });
   if (pl.live && pl.liveD != null && !pl.layers.some(l => Math.abs(pl.liveD! - l.d) < 0.001)) cam(pl.liveD, () => pl.live!(c, t, pl.liveD!));
   if (s.weather === 'rain' && pl.indoor && pl.window) pl.window.forEach(([x, y, w, h]) => cam(0.3, () => { c.save(); c.beginPath(); c.rect(x, y, w, h); c.clip(); c.globalAlpha = 0.5; for (let i = 0; i < 46; i++) { const q = b.bits[i], yy = y + ((q[1] * h * 1.3 + t * (700 + q[2] * 500)) % (h * 1.3)) - 40; line(c, [[x + q[0] * w, yy], [x + q[0] * w - 7, yy + 34]], '#e3edff', 2); } c.restore(); }));
-  const G = pl.ground, close = s.shot === 'close' && s.who.length === 1;
+  const G = low ? 1765 : pl.ground, close = !low && s.shot === 'close' && s.who.length === 1;
   // 인물이 배경에 묻히지 않게 뒤에 은은한 빛
   if (s.who.length) { c.save(); b.who.forEach(q => glow(c, q.x, G - q.h * 0.55, q.h * 0.62, mix(p.light, p.sky[2], 0.4), p.night ? 0.2 : 0.16)); c.restore(); }
   cam(1, () => {
@@ -63,9 +66,9 @@ export function render(c: C2, s: DrawSpec, t: number, dur: number, seed: number)
       if (q.w.pose === 'work') { c.save(); c.translate(q.x, y); deskFront(c, k, p, t); c.restore(); }
     });
     const n = s.obj.length, W0 = b.who[0];
-    if (!s.who.length) { if (n) { obj(c, s.obj[0], 540, n > 1 ? 1120 : 1140, n > 1 ? 2.25 : 2.7, t, 0, p, true, 0); if (n > 1) obj(c, s.obj[1], 850, 800, 1.2, t, 0.4, p, false, 1); if (n > 2) obj(c, s.obj[2], 236, 860, 1.12, t, 0.7, p, false, 2); } }
-    else if (s.who.length === 2) { if (n) obj(c, s.obj[0], 540, G - 820, 1.35, t, 0.25, p, true, 0); if (n > 1) obj(c, s.obj[1], 540, G - 470, 0.85, t, 0.6, p, false, 1); }
-    else { const side = W0.w.pose === 'work' ? 1 : W0.flip ? -1 : 1, X = side > 0 ? 806 : 274; if (n) obj(c, s.obj[0], X, G - (W0.w.pose === 'work' ? 760 : 560), n > 1 ? 1.5 : 1.75, t, 0.18, p, true, 0); if (n > 1) obj(c, s.obj[1], X + side * 20, G - (W0.w.pose === 'work' ? 1010 : 930), 1.1, t, 0.5, p, false, 1); if (n > 2) obj(c, s.obj[2], 540 - side * 330, G - 1010, 0.95, t, 0.8, p, false, 2); }
+    if (!s.who.length) { if (n && low) { obj(c, s.obj[0], n > 1 ? 380 : 540, 1470, n > 1 ? 1.75 : 2.1, t, 0, p, true, 0); if (n > 1) obj(c, s.obj[1], 790, 1430, 1.45, t, 0.3, p, false, 1); if (n > 2) obj(c, s.obj[2], 600, 1200, 0.8, t, 0.6, p, false, 2); } else if (n) { obj(c, s.obj[0], 540, n > 1 ? 1120 : 1140, n > 1 ? 2.25 : 2.7, t, 0, p, true, 0); if (n > 1) obj(c, s.obj[1], 850, 800, 1.2, t, 0.4, p, false, 1); if (n > 2) obj(c, s.obj[2], 236, 860, 1.12, t, 0.7, p, false, 2); } }
+    else if (s.who.length === 2) { if (n) obj(c, s.obj[0], 540, low ? G - 600 : G - 820, low ? 0.95 : 1.35, t, 0.25, p, true, 0); if (n > 1) obj(c, s.obj[1], 540, low ? G - 330 : G - 470, low ? 0.75 : 0.85, t, 0.6, p, false, 1); }
+    else { const side = W0.w.pose === 'work' ? 1 : W0.flip ? -1 : 1, X = side > 0 ? 806 : 274; if (low) { const up = W0.w.pose === 'work' ? 560 : 430; if (n) obj(c, s.obj[0], X, G - up, n > 1 ? 1.25 : 1.5, t, 0.18, p, true, 0); if (n > 1) obj(c, s.obj[1], side > 0 ? 150 : 930, G - 470, 0.9, t, 0.5, p, false, 1); return; } if (n) obj(c, s.obj[0], X, G - (W0.w.pose === 'work' ? 760 : 560), n > 1 ? 1.5 : 1.75, t, 0.18, p, true, 0); if (n > 1) obj(c, s.obj[1], X + side * 20, G - (W0.w.pose === 'work' ? 1010 : 930), 1.1, t, 0.5, p, false, 1); if (n > 2) obj(c, s.obj[2], 540 - side * 330, G - 1010, 0.95, t, 0.8, p, false, 2); }
   });
   weather(c, pl.indoor && ['rain', 'snow', 'leaves', 'petals', 'fog'].includes(s.weather) ? '' : s.weather, t, b);
   // 색 보정·가장자리 어둡게·필름 입자

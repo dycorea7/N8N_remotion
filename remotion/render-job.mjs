@@ -141,8 +141,8 @@ if (drawn.length) {
     if (job.format === 'long') throw new Error('가로 영상은 아직 지원하지 않습니다');
     const seed = [...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 9973;
     let from = 0;
-    const slots = drawn.map(({ s, i }) => { const dur = Math.ceil((s.end - s.start + 0.5) * props.fps); const x = { from, dur, draw: s.visual.draw, seed: seed + i }; from += dur; return x; });
-    const input = { fps: props.fps, durationInFrames: from, slots };
+    const slots = drawn.map(({ s, i }) => { const dur = Math.ceil((s.end - s.start + 0.5) * props.fps); const x = { from, dur, draw: s.visual.draw, low: s.visual.type !== 'image', idx: drawn.findIndex(d => d.s.visual.draw === s.visual.draw), seed: 0 }; x.seed = seed + x.idx; from += dur; return x; });
+    const input = { fps: props.fps, durationInFrames: from, slots, cast: seed };
     serveUrl = await makeBundle();
     const comp = await selectComposition({ serveUrl, id: 'Drawn', inputProps: input, browserExecutable: BROWSER, timeoutInMilliseconds: 120000 });
     const film = path.join(dir, 'drawn.mp4');
