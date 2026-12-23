@@ -56,58 +56,23 @@ const tts = $('ElevenLabs TTS (timestamps)').first().json;
 if (!tts.audio_base64 || !tts.alignment) throw new Error('ElevenLabs 응답에 audio_base64/alignment가 없습니다: ' + JSON.stringify(tts).slice(0, 300));
 const alignment = stripTags(tts.alignment);
 
-// ── fal.ai 결과를 장면에 붙인다 (요청 순서 = 응답 순서). 실패한 장면은 렌더러가 텍스트 장면으로 바꾼다 ──
+// ── 장면 그림: AI 그림을 만들지 않는다. 대본에 적힌 장면 설명(place=…; who=…; obj=…)을 렌더러가 코드로 그린다 (remotion/src/draw, 비용 0원) ──
 const scenes = JSON.parse(JSON.stringify(p.scenes));
-let imagesOk = 0, imagesFailed = 0;
-const failures = [];
-let reqs = [], res = [];
-try { reqs = $('Prepare Image Jobs').all(); } catch (e) { /* 이미지 단계 없음 */ }
-try { res = $('fal.ai Generate Image').all(); } catch (e) { /* 이미지가 하나도 없던 실행 */ }
-reqs.forEach((r, k) => {
-  if (r.json.skip) return;
-  const idx = r.json.sceneIndex;
-  const out = res[k] && res[k].json;
-  const url = out && out.images && out.images[0] && out.images[0].url;
-  // kind 'bg' = 그래픽 장면 뒤 사진 배경 → visual.bgSrc / 그 밖 = 이미지 장면 → visual.src
-  if (url && scenes[idx]) { if (r.json.kind === 'bg') scenes[idx].visual.bgSrc = url; else scenes[idx].visual.src = url; imagesOk++; }
-  else { imagesFailed++; failures.push('장면 ' + (idx + 1) + ': ' + JSON.stringify(out && (out.error || out.detail) || 'no image').slice(0, 160)); }
-});
-// 실사 영상(Pixabay): 영상 + 같은 영상의 정지 화면(src). 렌더러가 영상을 못 받으면 정지 화면으로 남는다
-let footage = {};
-try { footage = $('Pick Footage').first().json.picks || {}; } catch (e) { /* 실사 영상 단계 없음 */ }
-let clips = 0, bgClips = 0;
-Object.keys(footage).forEach(k => {
-  const s = scenes[Number(k)], f = footage[k];
-  if (!s || !s.visual || !f.video) return;
-  // 그래픽 장면: 그 뒤 배경으로 실사 영상(bgVideo) + 정지 화면(bgSrc)
-  if (f.kind === 'bg') {
-    if (s.visual.type === 'image' || s.visual.type === 'outro') return;
-    s.visual.bgVideo = f.video; s.visual.bgVideoStart = f.videoStart || 0;
-    if (!s.visual.bgSrc) s.visual.bgSrc = f.poster;
-    bgClips++;
-    return;
-  }
-  if (s.visual.type !== 'image') return;
-  s.visual.video = f.video; s.visual.videoStart = f.videoStart || 0;
-  if (!s.visual.src) s.visual.src = f.poster;
-  clips++;
-});
-// 첫 장면만 영상: AI 영상 모델을 쓰지 않고, 렌더러가 첫 장면 그림을 코드로 입체 카메라 영상으로 만든다 (remotion/tools/parallax3d.py, 비용 0원)
-// 다른 장면도 움직이게 하려면 MOTION_SCENES를 늘린다 (예: 3 = 앞 세 장면, 99 = 전부). 실패한 장면은 그림 그대로 나온다
-const MOTION_SCENES = 1;
-let motion3d = 0;
-scenes.slice(0, MOTION_SCENES).forEach(s => {
+const style = pickStyle(p);
+// 화이트보드·플랫 스킨은 그래픽 장면을 스킨 배경 위에 그린다 → 그래픽 뒤 그림은 넣지 않는다
+const SKIP_GRAPHIC_BG = ['whiteboard', 'flat'].includes(style);
+let drawn = 0;
+for (const s of scenes) {
   const v = s.visual;
-  if (!v || v.type === 'outro') return;
-  const pic = v.type === 'image' ? v.src : v.bgSrc, vid = v.type === 'image' ? v.video : v.bgVideo;
-  if (pic && !vid) { v.motion3d = true; motion3d++; }
-});
-for (const s of scenes) if (s.visual) { delete s.visual.prompt; delete s.visual.bg; delete s.visual.footage; delete s.visual.bgFootage; } // 렌더러에는 필요 없음
-const textOnly = scenes.filter(s => { const v = s.visual || {}; return !['image', 'outro'].includes(v.type) && !v.bgSrc; }).length;
+  if (!v) continue;
+  const desc = String((v.type === 'image' ? v.prompt : SKIP_GRAPHIC_BG ? '' : v.bg) || '').trim();
+  if (desc && v.type !== 'chapter') { v.draw = desc.slice(0, 400); drawn++; }
+  delete v.prompt; delete v.bg; delete v.footage; delete v.bgFootage;
+}
 // 처음-끝 이어짐: 마지막 장면 뒤에 첫 장면 그림을 깔아, 쇼츠가 다시 시작될 때 화면이 끊기지 않고 이어지게 한다
 const firstV = scenes[0] && scenes[0].visual, lastV = scenes.length > 1 && scenes[scenes.length - 1].visual;
-const firstPic = firstV && (firstV.type === 'image' ? firstV.src : firstV.bgSrc);
-if (lastV && firstPic && lastV.type !== 'image') { lastV.bgSrc = firstPic; delete lastV.bgVideo; }
+if (firstV && firstV.draw && lastV && lastV.type !== 'image') { if (!lastV.draw) drawn++; lastV.draw = firstV.draw; }
+const textOnly = scenes.filter(s => !(s.visual && s.visual.draw)).length;
 
 // ── 배경음악: 드라이브 라이브러리에서 무드에 맞는 곡 하나 ──
 let musicUrl = '', musicName = 'none';
@@ -129,13 +94,13 @@ const jobId = 'ms_' + $now.toFormat('yyyyMMdd_HHmmss') + '_' + Math.random().toS
 const job = {
   job_id: jobId, lang: p.subtitleLang, category: p.category, title: p.title,
   scenes, alignment, audio_base64: tts.audio_base64,
-  music_url: musicUrl, music_volume: MUSIC_VOLUME, style: pickStyle(p)
+  music_url: musicUrl, music_volume: MUSIC_VOLUME, style
 };
 const text = JSON.stringify(job);
-console.log('job ' + jobId + ' | style ' + job.style + ' (fit ' + (p.styleFit || '-') + ') | ' + Math.round(text.length / 1024) + 'KB | 실사 영상 ' + clips + ' + 그래픽 뒤 ' + bgClips + ' | 코드 입체 영상 ' + motion3d + ' | AI 그림 ' + imagesOk + ' ok / ' + imagesFailed + ' failed | 글씨만 나오는 장면 ' + textOnly + ' | music: ' + musicName);
-if (failures.length) console.log('image failures: ' + failures.join(' | '));
+console.log('job ' + jobId + ' | style ' + job.style + ' (fit ' + (p.styleFit || '-') + ') | ' + Math.round(text.length / 1024) + 'KB | 코드 그림 ' + drawn + '장면 | 그림 없는 장면 ' + textOnly + ' | music: ' + musicName);
+console.log(scenes.map((s, i) => (i + 1) + ') ' + (s.visual && s.visual.draw || '-')).join('\n'));
 
 return [{
-  json: { jobId, repo: GITHUB_REPO, branch: GITHUB_BRANCH, imagesOk, imagesFailed, clips: clips + bgClips, motion3d, textOnly, musicName, sceneTypes: scenes.map(s => s.visual && s.visual.video ? 'video' : s.visual && s.visual.src ? 'image' : (s.visual && s.visual.type === 'image' ? 'headline' : s.visual && s.visual.type)).join(' → ') },
+  json: { jobId, repo: GITHUB_REPO, branch: GITHUB_BRANCH, drawn, textOnly, musicName, sceneTypes: scenes.map(s => s.visual && s.visual.type).join(' → ') },
   binary: { data: { data: Buffer.from(text, 'utf8').toString('base64'), mimeType: 'application/json', fileName: jobId + '.json' } }
 }];

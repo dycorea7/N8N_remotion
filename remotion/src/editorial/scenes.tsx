@@ -17,15 +17,17 @@ const Bg: React.FC<{ grid?: boolean; tone?: string; children?: React.ReactNode }
   const ctx = React.useContext(BgCtx);
   const f = useCurrentFrame();
   const z = 1.06 + 0.06 * clamp01(f / Math.max(1, ctx.dur));
+  const drawn = /\/draw_\d+\.jpg$/.test(ctx.src || ''); // 코드로 그린 그림: 색을 살리고 위쪽 글씨 자리만 종이로 덮는다
+  const tint = drawn ? 'sepia(0.25) saturate(0.9)' : 'grayscale(1) sepia(0.45) contrast(1.15)';
   return (
     <AbsoluteFill style={{ background: tone }}>
       {ctx.src && (
         <AbsoluteFill style={{ overflow: 'hidden' }}>
           <AbsoluteFill style={{ transform: `scale(${z})` }}>{ctx.video
-            ? <Media video={ctx.video} videoStart={ctx.videoStart} style={{ filter: 'grayscale(1) sepia(0.45) contrast(1.15)' }} />
-            : <Img src={resolveSrc(ctx.src)!} style={{ width: '100%', height: '100%', objectFit: 'cover', filter: 'grayscale(1) sepia(0.45) contrast(1.15)' }} />}</AbsoluteFill>
+            ? <Media video={ctx.video} videoStart={ctx.videoStart} style={{ filter: tint }} />
+            : <Img src={resolveSrc(ctx.src)!} style={{ width: '100%', height: '100%', objectFit: 'cover', filter: tint }} />}</AbsoluteFill>
           <AbsoluteFill style={{ backgroundImage: 'radial-gradient(rgba(28,26,23,0.35) 1px, transparent 1.6px)', backgroundSize: '7px 7px', mixBlendMode: 'multiply' }} />
-          <AbsoluteFill style={{ background: tone, opacity: 0.8 }} />
+          <AbsoluteFill style={drawn ? { background: `linear-gradient(180deg, ${tone} 0%, ${tone}e6 44%, ${tone}26 62%, ${tone}00 100%)` } : { background: tone, opacity: 0.8 }} />
         </AbsoluteFill>
       )}
       {grid && <GridPaper />}
