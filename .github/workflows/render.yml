@@ -79,6 +79,28 @@ jobs:
         working-directory: remotion
         run: npm ci --no-audit --no-fund && npx remotion browser ensure
 
+      # 첫 장면 입체 영상(tools/parallax3d.py)용: 무료 깊이 모델 MiDaS small(MIT) + OpenCV.
+      # 여기서 실패해도 렌더는 계속된다 (그 장면은 그림 + 줌으로 나온다)
+      - name: Cache depth model
+        if: inputs.format != 'long'
+        continue-on-error: true
+        uses: actions/cache@v4
+        with:
+          path: ~/midas
+          key: midas-small-v2_1
+      - name: Set up 3D motion
+        if: inputs.format != 'long'
+        continue-on-error: true
+        timeout-minutes: 5
+        run: |
+          SUM=2d8c6cb8f415229daf1eb041024208e2608c9f98e17c81cc7c6ecb449c56fd58
+          mkdir -p ~/midas
+          echo "$SUM  $HOME/midas/midas_small.onnx" | sha256sum -c --status 2>/dev/null || curl -fsSL --retry 3 --max-time 180 -o ~/midas/midas_small.onnx https://github.com/isl-org/MiDaS/releases/download/v2_1/model-small.onnx
+          echo "$SUM  $HOME/midas/midas_small.onnx" | sha256sum -c || rm -f ~/midas/midas_small.onnx
+          python3 -m venv ~/p3d && ~/p3d/bin/pip install -q --disable-pip-version-check numpy opencv-python-headless onnxruntime
+          echo "PARALLAX_PYTHON=$HOME/p3d/bin/python" >> "$GITHUB_ENV"
+          echo "PARALLAX_MODEL=$HOME/midas/midas_small.onnx" >> "$GITHUB_ENV"
+
       - name: Render
         working-directory: remotion
         run: |
@@ -108,10 +130,12 @@ jobs:
              --arg run_url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \
              '. + {asset_id: $asset_id, thumb_asset_id: $thumb_asset_id, repo: $repo, run_url: $run_url}' "out/$SAFE_ID.mp4.result.json" > payload.json
           cat payload.json
+          # resume_url=none : 시험 렌더 (n8n에 알리지 않음)
+          [ "$RESUME_URL" = none ] && exit 0
           curl -sS --fail-with-body --retry 3 -X POST -H 'content-type: application/json' --data @payload.json "$RESUME_URL"
 
       - name: Notify n8n (failed)
-        if: failure()
+        if: failure() && inputs.resume_url != 'none'
         run: |
           jq -n --arg job_id "$JOB_ID" \
              --arg run_url "$GITHUB_SERVER_URL/$GITHUB_REPOSITORY/actions/runs/$GITHUB_RUN_ID" \

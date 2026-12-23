@@ -121,6 +121,30 @@ if (job.no_voice) {
 
 const props = prepare(job);
 if (!job.no_voice) props.audioSrc = `${rel}/voice.mp3`;
+
+// ── 입체 영상(visual.motion3d): AI 영상 모델 없이 그림 한 장을 코드로 움직인다 (tools/parallax3d.py) ──
+// 이미지 장면 = src → video, 그래픽 장면 = bgSrc → bgVideo. 이미 영상이 있으면 건너뛰고, 실패하면 그림 그대로(기존 줌)
+let motionOk = 0, motionFail = 0;
+props.scenes.forEach((s, i) => {
+  const v = s.visual;
+  if (!v.motion3d) return;
+  const isImg = v.type === 'image';
+  const pic = isImg ? v.src : v.bgSrc;
+  if ((isImg ? v.video : v.bgVideo) || !pic || !String(pic).startsWith('job/')) return;
+  const out = `${rel}/motion_${i}.mp4`;
+  const seed = [...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, i + 1) % 100000;
+  const r = spawnSync(process.env.PARALLAX_PYTHON || 'python3', [path.join(__dirname, 'tools/parallax3d.py'), path.join(__dirname, 'public', pic), path.join(__dirname, 'public', out),
+    '--sec', (s.end - s.start + 0.5).toFixed(2), '--fps', String(props.fps), '--seed', String(seed), '--model', process.env.PARALLAX_MODEL || ''], { encoding: 'utf8', timeout: 300000, maxBuffer: 16 * 1024 * 1024 });
+  if (r.status === 0 && fs.existsSync(path.join(__dirname, 'public', out))) {
+    if (isImg) { v.video = out; v.videoStart = 0; } else { v.bgVideo = out; v.bgVideoStart = 0; }
+    motionOk++;
+    if (r.stderr) warnings.push(`장면 ${i + 1} ${r.stderr.trim().split('\n')[0].slice(0, 160)}`);
+    console.log(`장면 ${i + 1} ${r.stdout.trim()}`);
+  } else {
+    motionFail++;
+    warnings.push(`장면 ${i + 1} 입체 영상 실패 → 그림으로: ${String(r.stderr || r.error || '').trim().slice(-200)}`);
+  }
+});
 if (!props.alignmentExact) warnings.push('정렬 문자와 대본이 달라 장면 시점을 비율로 근사했습니다');
 
 // ── 배경음악 ──
@@ -221,6 +245,7 @@ const result = {
   thumbnail: thumbPath ? path.basename(thumbPath) : null,
   images: { ok: imgOk, failed: imgFail },
   clips: { ok: clipOk, failed: clipFail },
+  motion3d: { ok: motionOk, failed: motionFail },
   loudness,
   warnings,
   source: job.source || null,

@@ -221,7 +221,10 @@ export function prepare(req) {
     const lo = sceneCharStarts[i], hi = i + 1 < sceneCharStarts.length ? sceneCharStarts[i + 1] : chars.length;
     const sceneWords = words.filter(w => w.charStart >= lo && w.charStart < hi).map(w => ({ text: w.text, start: w.start, end: w.end }));
     const chapter = Number.isInteger(s.chapter) ? s.chapter : undefined;
-    return { start, end, narration: narrations[i], words: sceneWords, visual: withBg(sanitizeVisual(s.visual, narrations[i]), s.visual), chapter };
+    const visual = withBg(sanitizeVisual(s.visual, narrations[i]), s.visual);
+    // 그림을 코드로 입체 영상으로 바꿀 장면 (render-job.mjs가 tools/parallax3d.py로 만든다)
+    if (s.visual && s.visual.motion3d) visual.motion3d = true;
+    return { start, end, narration: narrations[i], words: sceneWords, visual, chapter };
   }).filter(s => s.end - s.start > 0.3);
 
   // 롱폼 챕터: 각 챕터의 첫 장면 시작 시각 (유튜브 설명란 타임스탬프에도 쓴다)

@@ -10,6 +10,7 @@ export type Visual = {
   number?: number;
   bgSrc?: string; // 그래픽 장면 뒤 AI 사진 배경 (실사 영상이면 그 정지 화면)
   bgVideo?: string; bgVideoStart?: number; plain?: boolean; // 그래픽 장면 뒤 실사 영상
+  motion3d?: boolean; // 그림(src/bgSrc)을 코드로 입체 카메라 영상으로 바꾼 장면
   video?: string; videoStart?: number; // 이미지 장면의 실사 영상 (src는 같은 영상의 정지 화면)
   overlay?: import('./ClipOverlay').Overlay; // 이미지·영상 장면 위에 함께 나오는 모션 그래픽 (Flow 쇼츠)
 };
