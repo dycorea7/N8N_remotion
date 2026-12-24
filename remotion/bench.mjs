@@ -1,0 +1,4 @@
+import { film3d } from './lib/film3d.mjs'; import { execSync } from 'node:child_process'; import path from 'node:path';
+console.log(execSync('lscpu | grep -E "Model name|^CPU\\(s\\)|Thread|L3|MHz"; free -g | head -2').toString());
+const S=[['place=office; time=day; who=woman explain happy; obj=chart',0],['place=street; time=night; who=man walk; weather=rain',1],['place=room; time=evening; who=woman work tired; obj=clock',0],['place=cafe; time=day; who=man phone',0]]; let from=0; const slots=S.map(([draw,low],i)=>{const x={from,dur:45,draw,low:!!low,seed:3+i,idx:i};from+=45;return x});
+for (const [w,t] of [[4,0],[4,1],[2,0],[1,0],[3,2]]) { console.log('BENCH 크롬',w,'스레드',t); try { await film3d({slots,fps:30,cast:3,frames:from,out:'/tmp/b.mp4',publicDir:path.resolve('public'),workers:w,threads:t}); } catch(e){ console.log('BENCH 실패',e.message); } }

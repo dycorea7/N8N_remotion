@@ -31,6 +31,9 @@ export class Stage {
     this.r.toneMapping = THREE.CustomToneMapping; this.r.shadowMap.enabled = true; this.r.shadowMap.type = THREE.PCFShadowMap; this.r.autoClear = false; this.pm = new THREE.PMREMGenerator(this.r);
     const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d')!, g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.35, 'rgba(0,0,0,.62)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); this.blobTex = new THREE.CanvasTexture(c);
   }
+  /** 앞서 보낸 그리기가 끝날 때까지 기다린다 */
+  sync() { const g = this.r.getContext(); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, this.px); }
+  px = new Uint8Array(4);
   once<T>(k: string, f: () => Promise<T>): Promise<T> { if (!this.cache.has(k)) { const p = f(); p.catch(() => this.cache.delete(k)); this.cache.set(k, p); } return this.cache.get(k)!; }
   clips(g: 'f' | 'm') { return loadClips(this.url(`real/anim_${g}.json`)); }
   glb(n: string): Promise<THREE.Group> { return this.once('o' + n, async () => (await this.gl.loadAsync(this.url(`real/obj/${n}.glb`))).scene as any); }

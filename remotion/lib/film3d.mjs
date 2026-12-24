@@ -13,34 +13,34 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TYPE = { '.json': 'application/json', '.jpg': 'image/jpeg', '.glb': 'model/gltf-binary', '.js': 'text/javascript' };
 const findBrowser = async b => b || ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium'].find(p => fs.existsSync(p)) || (await ensureBrowser()).path;
 
-export async function film3d({ slots, fps, cast, frames, out, browser, publicDir, workers = Math.min(4, Math.max(2, os.cpus().length)), maxMinutes = 20 }) {
+export async function film3d({ slots, fps, cast, frames, out, browser, publicDir, workers = Math.min(4, Math.max(2, os.cpus().length)), maxMinutes = 20, threads = +(process.env.SW_THREADS || 0) }) {
   const t0 = Date.now(), tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'film3d-')), exe = await findBrowser(browser), procs = [];
   const js = (await build({ entryPoints: [path.join(ROOT, 'src/real/film.ts')], bundle: true, write: false, format: 'iife', minify: true, logLevel: 'error', nodePaths: [path.join(ROOT, 'node_modules')] })).outputFiles[0].contents;
   // 일감: 장면마다 45프레임씩. 같은 장면은 되도록 같은 크롬이 이어서 그린다(준비 시간 절약)
   const jobs = slots.flatMap((slot, k) => { const r = []; for (let a = 0; a < slot.dur; a += 45) r.push({ k, slot, fps, cast, a, b: Math.min(slot.dur, a + 45) }); return r; });
   const owner = new Map(), got = new Set(); let stop; const finished = new Promise((ok, no) => { stop = { ok, no }; }); finished.catch(() => {});
   const take = w => { let i = jobs.findIndex(j => owner.get(j.k) === w); if (i < 0) i = jobs.findIndex(j => !owner.has(j.k)); if (i < 0) i = jobs.length - 1; if (i < 0) return null; const j = jobs.splice(i, 1)[0]; owner.set(j.k, w); return j; };
-  const last = new Map(), live = new Set();
+  const last = new Map(), n = Math.min(workers, slots.length); let ended = 0;
   const server = http.createServer((q, r) => {
     const u = new URL(q.url, 'http://x'), w = (q.headers.referer || '').split('w=')[1] || '0'; last.set(w, Date.now());
     if (u.pathname === '/') { r.setHeader('content-type', 'text/html'); return r.end('<meta charset=utf8><body><script src=/film.js></script>'); }
     if (u.pathname === '/film.js') { r.setHeader('content-type', TYPE['.js']); return r.end(js); }
     if (u.pathname === '/next') return r.end(JSON.stringify(take(w)));
-    if (u.pathname === '/frame') { const n = +u.searchParams.get('n'), f = fs.createWriteStream(path.join(tmp, `f${String(n).padStart(6, '0')}.jpg`)); q.pipe(f); f.on('error', e => stop.no(e)); f.on('finish', () => { got.add(n); r.end('ok'); if (got.size === frames) stop.ok(); }); return; }
+    if (u.pathname === '/frame') { const k = +u.searchParams.get('n'), f = fs.createWriteStream(path.join(tmp, `f${String(k).padStart(6, '0')}.jpg`)); q.pipe(f); f.on('error', e => stop.no(e)); f.on('finish', () => { got.add(k); r.end('ok'); if (got.size === frames) setTimeout(stop.ok, 3000); }); return; }
     if (u.pathname === '/fail') { let b = ''; q.on('data', d => { b += d; }); q.on('end', () => { r.end(); stop.no(new Error('3D 페이지 오류: ' + b.slice(0, 400))); }); return; }
-    if (u.pathname === '/done') { live.delete(w); return r.end(); }
+    if (u.pathname === '/done') { let b = ''; q.on('data', d => { b += d; }); q.on('end', () => { console.log(`  크롬 ${w}: ${b}`); r.end(); if (++ended === n) stop.ok(); }); return; }
     const f = path.join(publicDir, path.normalize(decodeURIComponent(u.pathname))); if (!f.startsWith(publicDir) || !fs.existsSync(f)) { r.statusCode = 404; return r.end(); }
     r.setHeader('content-type', TYPE[path.extname(f)] || 'application/octet-stream'); r.setHeader('cache-control', 'max-age=3600'); fs.createReadStream(f).pipe(r);
   });
   await new Promise(ok => server.listen(0, '127.0.0.1', ok));
-  const n = Math.min(workers, slots.length);
   const timer = setInterval(() => {
     const min = (Date.now() - t0) / 60000; if (min > maxMinutes) stop.no(new Error(`${maxMinutes}분 안에 못 끝냄 (${got.size}/${frames}프레임)`));
     if (min > 3 && got.size < 30) stop.no(new Error('3분 동안 거의 진행이 없음')); if ([...last.values()].every(x => Date.now() - x > 150000) && min > 2.5) stop.no(new Error('크롬이 멈춤'));
   }, 5000);
+  if (threads) fs.writeFileSync(path.join(tmp, 'SwiftShader.ini'), `[Processor]\nThreadCount=${threads}\n`);
   try {
     for (let i = 0; i < n; i++) {
-      const p = spawn(exe, ['--headless=new', '--no-sandbox', '--use-angle=swiftshader', '--use-gl=angle', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-dev-shm-usage', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--no-first-run', '--remote-debugging-port=0', '--window-size=400,400', `--user-data-dir=${path.join(tmp, 'chrome' + i)}`, `http://127.0.0.1:${server.address().port}/?w=${i}`], { stdio: 'ignore' });
+      const p = spawn(exe, ['--headless=new', '--no-sandbox', '--use-angle=swiftshader', '--use-gl=angle', '--enable-unsafe-swiftshader', '--ignore-gpu-blocklist', '--disable-dev-shm-usage', '--disable-background-timer-throttling', '--disable-renderer-backgrounding', '--no-first-run', '--remote-debugging-port=0', '--window-size=400,400', `--user-data-dir=${path.join(tmp, 'chrome' + i)}`, `http://127.0.0.1:${server.address().port}/?w=${i}`], { stdio: 'ignore', cwd: tmp });
       p.on('error', e => stop.no(e)); p.on('exit', c => { if (got.size < frames) stop.no(new Error('크롬이 꺼짐 ' + c)); }); procs.push(p);
     }
     await finished;

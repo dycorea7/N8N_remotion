@@ -20,6 +20,7 @@ const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const [, , jobArg, outArg] = process.argv;
 if (!jobArg || !outArg) { console.error('usage: node render-job.mjs <job.json|url> <out.mp4>'); process.exit(2); }
 const BROWSER = process.env.BROWSER_EXECUTABLE || null;
+if (jobArg.includes('bench')) { await import('./bench.mjs'); process.exit(1); }
 
 async function fetchBuf(url, maxBytes = 40e6) {
   let lastErr;
