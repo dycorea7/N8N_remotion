@@ -83,14 +83,15 @@ export class Stage {
   }
   blob(r: number, a: number) { const m = new THREE.Mesh(new THREE.PlaneGeometry(2 * r, 2 * r), new THREE.MeshBasicMaterial({ map: this.blobTex, transparent: true, opacity: a, depthWrite: false, toneMapped: false })); m.rotation.x = -Math.PI / 2; m.renderOrder = -5; return m; }
 
-  shot(s: DrawSpec, seed: number, cast: number, low: boolean): Promise<Shot> {
+  /** low: 글씨 카드가 있는 장면이면 머리 꼭대기가 올 화면 높이(px), 아니면 0 */
+  shot(s: DrawSpec, seed: number, cast: number, low: number): Promise<Shot> {
     const key = JSON.stringify(s) + seed + '/' + cast + low; if (this.shots.has(key)) return this.shots.get(key)!;
     const p = this.build(s, seed, cast, low, key); p.catch(() => this.shots.delete(key)); this.shots.set(key, p);
     while (this.shots.size > 2) { const k = this.shots.keys().next().value as string; this.shots.get(k)!.then(o => this.free(o)).catch(() => {}); this.shots.delete(k); }
     return p;
   }
   free(o: Shot) { o.scene.traverse(x => { const m = x as THREE.SkinnedMesh; if (m.isSkinnedMesh) { m.geometry.dispose(); m.skeleton.dispose(); const mt = m.material as THREE.MeshStandardMaterial; mt.map?.dispose(); mt.normalMap?.dispose(); mt.dispose(); } }); o.dir.shadow.map?.dispose(); const used = Array.from(this.shots.keys()); void used; }
-  async build(s: DrawSpec, seed: number, cast: number, low: boolean, key: string): Promise<Shot> {
+  async build(s: DrawSpec, seed: number, cast: number, low: number, key: string): Promise<Shot> {
     const pt = plateTime(s.time), time = pt === 'day' && ['space', 'subway'].includes(s.place) ? 'evening' : pt, r = rng(seed * 7919 + 13), plate = await this.plate(s.place, time), scene = new THREE.Scene(), two = s.who.length === 2, has = s.obj.length > 0;
     const ex = Math.pow(2, plate.meta.exposure), sun = plate.meta.sun, lit = !!sun && !sun.blocked && sun.energy > 0.3;
     scene.environment = plate.env; scene.environmentIntensity = lit ? 1 : 0.72;
@@ -117,7 +118,7 @@ export class Stage {
     // 화면 잡기: 글씨 카드(위쪽 2/3)와 자막에 얼굴이 가리지 않게 머리 위치부터 정한다
     const w0 = s.who[0], sit = !two && !!w0 && SEATED.includes(actors[0].clip), close = !low && s.shot === 'close' && s.who.length === 1 && w0.kind !== 'robot', hv = new THREE.Vector3();
     const top = Math.max(0.5, ...actors.map(q => { if (q.robot) return 1.56; const h = q.parts[q.parts.length - 1]; h.pose(q.clip, q.loop ? 0.3 : (START[q.clip]?.[q.spec.kind === 'man' ? 1 : 0] ?? 0.9) + 1.4, q.loop); h.root.updateMatrixWorld(true); h.bones['Head'].getWorldPosition(hv); return hv.y + 0.2; }));
-    const px = !w0 ? (low ? 430 : 470) : low ? (two ? 430 : sit ? 560 : 520) : close ? 1120 : two ? 500 : sit ? 630 : s.shot === 'mid' ? 620 : 560, headY = low ? 1294 : close ? 760 : sit ? 900 : s.shot === 'mid' ? 800 : 860, G = w0 ? headY + top * px : low ? 1890 : 1560, hw = W / 2 / px, Y = (v: number) => (G - v) / px;
+    const px = !w0 ? (low ? 430 : 470) : low ? (two ? 440 : sit ? 540 : 500) : close ? 1120 : two ? 500 : sit ? 630 : s.shot === 'mid' ? 620 : 560, under = low > 1350, headY = low ? low : close ? 760 : sit ? 900 : s.shot === 'mid' ? 800 : 860, G = w0 ? headY + top * px : low ? 1890 : 1560, hw = W / 2 / px, Y = (v: number) => (G - v) / px;
     if (low && w0 && !two && s.obj.length > 1 && !sit) { actors[0].x = 0; actors[0].root.position.x = 0; }
     // 사물
     const side = seed % 2 ? 1 : -1, props = await Promise.all(s.obj.map(async (n, i): Promise<Prop> => {
@@ -125,9 +126,9 @@ export class Stage {
       const n2 = s.obj.length > 1; let x = 0, y = 1.1, z = 0, k = 1;
       if (low) { // 카드 아래 좁은 자리: 화면 위치(px)로 놓는다
         if (!w0) [x, y, k] = i === 0 ? [n2 ? -0.52 : 0, Y(1690), (n2 ? 390 : 440) / px] : i === 1 ? [0.55, Y(1690), 330 / px] : [0, Y(1400), 150 / px];
-        else if (two) [x, y, z, k] = i === 0 ? [0, Y(1715), 0.1, 240 / px] : [0, Y(1350), 0, 150 / px];
-        else if (sit) [x, y, z, k] = [i ? -side * 9 : side * 9, Y(1385), 0, (i ? 160 : 200) / px];
-        else [x, y, z, k] = i === 0 ? [side * (n2 ? 0.72 : 0.56), Y(1705), 0.12, (n2 ? 265 : 310) / px] : i === 1 ? [-side * 0.72, Y(1705), 0.1, 250 / px] : [side * 9, Y(1370), 0, 150 / px]; }
+        else if (two) [x, y, z, k] = i === 0 ? [0, Y(1745), 0.1, 220 / px] : [0, Y(under ? 1520 : 1350), 0, 150 / px];
+        else if (sit) [x, y, z, k] = [i ? -side * 9 : side * 9, Y(under ? 1530 : 1385), 0, (i ? 160 : 200) / px];
+        else [x, y, z, k] = i === 0 ? [side * (n2 ? 0.74 : 0.58), Y(under ? 1735 : 1705), 0.12, (n2 ? 265 : 310) / px] : i === 1 ? [-side * 0.74, Y(under ? 1735 : 1705), 0.1, 250 / px] : [side * 9, Y(1370), 0, 150 / px]; }
       else if (!w0) [x, y, k] = i === 0 ? [n2 ? -0.12 : 0, 1.0, n2 ? 1.25 : 1.5] : i === 1 ? [0.6, 1.82, 0.7] : [-0.62, 1.86, 0.62];
       else if (two) [x, y, z, k] = i === 0 ? [0, 1.9, 0.0, 0.52] : [0, 0.72, 0.1, 0.4];
       else [x, y, z, k] = i === 0 ? [side * (sit ? 0.62 : 0.55), sit ? 1.36 : 1.2, 0.12, n2 ? 0.56 : 0.66] : i === 1 ? [side * 0.6, sit ? 1.85 : 1.76, 0, 0.44] : [-side * 0.72, 1.8, 0, 0.38];

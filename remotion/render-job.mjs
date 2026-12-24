@@ -141,8 +141,9 @@ if (drawn.length) {
   try {
     if (job.format === 'long') throw new Error('가로 영상은 아직 지원하지 않습니다');
     const seed = [...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 9973;
+    const headY = props.style === 'keynote' ? 1294 : 1428; // 얼굴이 자막에 가리지 않는 높이: 자막이 낮은 keynote는 자막 위, 나머지는 자막 아래
     let from = 0;
-    const slots = drawn.map(({ s, i }) => { const dur = Math.ceil((s.end - s.start + 0.5) * props.fps); const x = { from, dur, draw: s.visual.draw, low: s.visual.type !== 'image', idx: drawn.findIndex(d => d.s.visual.draw === s.visual.draw), seed: 0 }; x.seed = seed + x.idx; from += dur; return x; });
+    const slots = drawn.map(({ s, i }) => { const dur = Math.ceil((s.end - s.start + 0.5) * props.fps); const x = { from, dur, draw: s.visual.draw, low: s.visual.type !== 'image', headY, idx: drawn.findIndex(d => d.s.visual.draw === s.visual.draw), seed: 0 }; x.seed = seed + x.idx; from += dur; return x; });
     const input = { fps: props.fps, durationInFrames: from, slots, cast: seed };
     const film = path.join(dir, 'drawn.mp4');
     // 실사풍 3D로 먼저 만들고(lib/film3d.mjs), 안 되거나 너무 오래 걸리면 그림체(Drawn)로 만든다
