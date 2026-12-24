@@ -85,7 +85,7 @@ v2/v3 Daily Shorts를 끈 상태에서 수동 실행하세요. 텔레그램 메�
 - **공간** `remotion/public/real/place`: 장소 20곳 × 낮·저녁·밤을 Blender로 미리 렌더한 사진 같은 배경 + 깊이 + 주변 빛. 새벽·흐림은 색만 바꿉니다. 만드는 코드는 `tools3d/places.py`이고, 고친 뒤 `plates` 브랜치의 `tools3d/plates.txt`에 다시 만들 장소를 적어 올리면 GitHub이 렌더해 그 브랜치에 커밋합니다.
 - **사람** `remotion/public/real/people`: Microsoft Rocketbox 캐릭터와 모션 캡처(MIT, 라이선스 파일 포함). `src/real/human.ts`가 동작·표정·눈 깜빡임을 재생합니다.
 - **사물** `remotion/public/real/obj`: `tools3d/objects3d.py`가 만드는 3D 모형 64개 + 가구·로봇. `python3 objects3d.py <폴더> [이름]`
-- **합성** `src/real/stage.ts`: 배경의 빛으로 사람을 비추고 그림자·원근·카메라 움직임을 계산합니다. 그래픽카드 없이 CPU로 그립니다.
+- **합성** `src/real/stage.ts`: 배경의 빛으로 사람을 비추고 그림자·원근·카메라 움직임을 계산합니다. 그래픽카드 없이 CPU로 그리고, `lib/film3d.mjs`가 크롬 여러 개로 나눠 그려 영상 하나로 묶습니다.
 - 그림체로 되돌리려면 job.json에 `"draw_style": "flat"`.
 
 ## 코드 그림 (그림체 · 3D가 실패할 때 쓰는 예비)

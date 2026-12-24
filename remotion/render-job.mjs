@@ -13,6 +13,7 @@ import { bundle } from '@remotion/bundler';
 import { renderMedia, renderStill, selectComposition } from '@remotion/renderer';
 import { prepare } from './lib/prepare.mjs';
 import { sliceLongJob } from './lib/slice.mjs';
+import { film3d } from './lib/film3d.mjs';
 import { probeDuration, sceneDurations, clipAlignment } from './lib/cliptiming.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -143,17 +144,16 @@ if (drawn.length) {
     let from = 0;
     const slots = drawn.map(({ s, i }) => { const dur = Math.ceil((s.end - s.start + 0.5) * props.fps); const x = { from, dur, draw: s.visual.draw, low: s.visual.type !== 'image', idx: drawn.findIndex(d => d.s.visual.draw === s.visual.draw), seed: 0 }; x.seed = seed + x.idx; from += dur; return x; });
     const input = { fps: props.fps, durationInFrames: from, slots, cast: seed };
-    serveUrl = await makeBundle();
     const film = path.join(dir, 'drawn.mp4');
-    // 실사풍 3D(Real)로 먼저 만들고, 안 되면 그림체(Drawn)로 만든다. 3D 화면은 그래픽카드 없이 CPU로 그린다(swangle)
-    const make = async (cid, gl) => {
-      const chromiumOptions = gl ? { gl } : {}, base = { serveUrl, inputProps: input, browserExecutable: BROWSER, chromiumOptions, timeoutInMilliseconds: 180000 };
-      const comp = await selectComposition({ ...base, id: cid });
-      await renderMedia({ ...base, composition: comp, codec: 'h264', crf: 20, muted: true, imageFormat: 'jpeg', jpegQuality: 92, concurrency: '100%', outputLocation: film });
-      drawStyle = cid;
+    // 실사풍 3D로 먼저 만들고(lib/film3d.mjs), 안 되거나 너무 오래 걸리면 그림체(Drawn)로 만든다
+    const flat = async () => {
+      serveUrl = await makeBundle(); drawStyle = 'flat';
+      const comp = await selectComposition({ serveUrl, id: 'Drawn', inputProps: input, browserExecutable: BROWSER, timeoutInMilliseconds: 120000 });
+      await renderMedia({ serveUrl, composition: comp, inputProps: input, codec: 'h264', crf: 20, muted: true, imageFormat: 'jpeg', jpegQuality: 92, concurrency: '100%', outputLocation: film, browserExecutable: BROWSER, timeoutInMilliseconds: 120000 });
     };
-    if (job.draw_style === 'flat') await make('Drawn');
-    else try { await make('Real', 'swangle'); } catch (e) { warnings.push('실사풍 3D 실패 → 그림체로 대신: ' + String((e && e.message) || e).slice(0, 200)); await make('Drawn'); }
+    if (job.draw_style === 'flat') await flat();
+    else try { await film3d({ slots, fps: props.fps, cast: seed, frames: from, out: film, browser: BROWSER, publicDir: path.join(__dirname, 'public') }); drawStyle = 'real'; }
+    catch (e) { warnings.push('실사풍 3D 실패 → 그림체로 대신: ' + String((e && e.message) || e).slice(0, 300)); await flat(); }
     drawn.forEach(({ s }, k) => {
       const v = s.visual, pic = v.type === 'image' ? v.src : v.bgSrc, at = (slots[k].from + Math.min(slots[k].dur - 2, Math.round(1.4 * props.fps))) / props.fps;
       const r = spawnSync('ffmpeg', ['-hide_banner', '-nostdin', '-y', '-ss', at.toFixed(3), '-i', film, '-frames:v', '1', '-q:v', '2', path.join(__dirname, 'public', pic)], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });

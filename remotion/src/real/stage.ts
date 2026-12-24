@@ -26,8 +26,8 @@ export type Shot = { key: string; plate: Plate; scene: THREE.Scene; actors: Acto
 
 export class Stage {
   r: THREE.WebGLRenderer; pm: THREE.PMREMGenerator; cam = new THREE.Camera(); gl = new GLTFLoader(); cache = new Map<string, Promise<any>>(); shots = new Map<string, Promise<Shot>>(); blobTex: THREE.Texture;
-  constructor(public canvas: HTMLCanvasElement, public url: (p: string) => string, public q = 1) {
-    this.r = new THREE.WebGLRenderer({ canvas, antialias: true, preserveDrawingBuffer: true, powerPreference: 'high-performance' }); this.r.setPixelRatio(1); this.r.setSize(Math.round(W * q), Math.round(H * q), false);
+  constructor(public canvas: HTMLCanvasElement, public url: (p: string) => string, public q = 0.85, aa = true) {
+    this.r = new THREE.WebGLRenderer({ canvas, antialias: aa, preserveDrawingBuffer: true, powerPreference: 'high-performance' }); this.r.setPixelRatio(1); this.r.setSize(Math.round(W * q), Math.round(H * q), false);
     this.r.toneMapping = THREE.CustomToneMapping; this.r.shadowMap.enabled = true; this.r.shadowMap.type = THREE.PCFShadowMap; this.r.autoClear = false; this.pm = new THREE.PMREMGenerator(this.r);
     const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d')!, g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.35, 'rgba(0,0,0,.62)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); this.blobTex = new THREE.CanvasTexture(c);
   }
@@ -95,20 +95,28 @@ export class Stage {
       const held = q.pose === 'phone' || (clip === 'phone' && q.pose !== 'read') ? await add('f_phone', () => {}) : q.pose === 'read' ? await add('f_book', o => o.scale.setScalar(0.95)) : q.pose === 'carry' ? await add('bag', o => o.scale.setScalar(0.42)) : undefined;
       return { root, parts, clip, loop: clip === 'walk' || clip === 'run', spec: q, seed: seed + i, h: 1.7, x, yaw, feet, held };
     }));
+    // 화면 잡기: 글씨 카드(위쪽 2/3)와 자막에 얼굴이 가리지 않게 머리 위치부터 정한다
+    const w0 = s.who[0], sit = !two && !!w0 && SEATED.includes(actors[0].clip), close = !low && s.shot === 'close' && s.who.length === 1 && w0.kind !== 'robot', hv = new THREE.Vector3();
+    const top = Math.max(0.5, ...actors.map(q => { if (q.robot) return 1.56; const h = q.parts[q.parts.length - 1]; h.pose(q.clip, q.loop ? 0.3 : (START[q.clip]?.[q.spec.kind === 'man' ? 1 : 0] ?? 0.9) + 1.4, q.loop); h.root.updateMatrixWorld(true); h.bones['Head'].getWorldPosition(hv); return hv.y + 0.2; }));
+    const px = !w0 ? (low ? 430 : 470) : low ? (two ? 430 : sit ? 560 : 520) : close ? 1120 : two ? 500 : sit ? 630 : s.shot === 'mid' ? 620 : 560, headY = low ? 1294 : close ? 760 : sit ? 900 : s.shot === 'mid' ? 800 : 860, G = w0 ? headY + top * px : low ? 1890 : 1560, hw = W / 2 / px, Y = (v: number) => (G - v) / px;
+    if (low && w0 && !two && s.obj.length > 1 && !sit) { actors[0].x = 0; actors[0].root.position.x = 0; }
     // 사물
-    const side = seed % 2 ? 1 : -1, w0 = s.who[0], props = await Promise.all(s.obj.map(async (n, i): Promise<Prop> => {
+    const side = seed % 2 ? 1 : -1, props = await Promise.all(s.obj.map(async (n, i): Promise<Prop> => {
       const root = new THREE.Group(), g = (await this.glb(n === 'foot' ? 'shoe' : n)).clone(true); g.traverse(o => { const m = o as THREE.Mesh; if (m.isMesh) { const mt = m.material as THREE.MeshPhysicalMaterial; m.castShadow = !mt.transparent; m.receiveShadow = !mt.transparent; if (mt.transparent) mt.depthWrite = false; } }); const parts: THREE.Object3D[] = []; g.traverse(o => { if (/^(grow|spinr?|swing|beat|flick|hand)_/.test(o.name)) { o.userData.q = o.quaternion.clone(); o.userData.p = o.position.clone(); parts.push(o); } }); root.add(g); scene.add(root); const blob = this.blob(0.5, 0.4); scene.add(blob);
       const n2 = s.obj.length > 1; let x = 0, y = 1.1, z = 0, k = 1;
-      if (!w0) { if (low) [x, y, k] = i === 0 ? [n2 ? -0.42 : 0, 0.72, n2 ? 1.0 : 1.25] : i === 1 ? [0.62, 0.8, 0.8] : [0.1, 1.5, 0.5]; else [x, y, k] = i === 0 ? [n2 ? -0.12 : 0, 1.0, n2 ? 1.25 : 1.5] : i === 1 ? [0.6, 1.82, 0.7] : [-0.62, 1.86, 0.62]; }
-      else if (two) [x, y, z, k] = i === 0 ? [0, low ? 1.62 : 1.98, 0.0, low ? 0.5 : 0.62] : [0, 0.72, 0.1, 0.4];
-      else { const sit = SEATED.includes(actors[0].clip); [x, y, z, k] = i === 0 ? [side * (sit ? 0.62 : 0.55), sit ? 1.42 : 1.22, 0.12, n2 ? 0.58 : 0.68] : i === 1 ? [side * (sit ? 0.5 : 0.62), sit ? 1.95 : 1.88, 0, 0.46] : [-side * 0.72, 1.98, 0, 0.4]; }
+      if (low) { // 카드 아래 좁은 자리: 화면 위치(px)로 놓는다
+        if (!w0) [x, y, k] = i === 0 ? [n2 ? -0.52 : 0, Y(1690), (n2 ? 390 : 440) / px] : i === 1 ? [0.55, Y(1690), 330 / px] : [0, Y(1400), 150 / px];
+        else if (two) [x, y, z, k] = i === 0 ? [0, Y(1715), 0.1, 240 / px] : [0, Y(1350), 0, 150 / px];
+        else if (sit) [x, y, z, k] = [i ? -side * 9 : side * 9, Y(1385), 0, (i ? 160 : 200) / px];
+        else [x, y, z, k] = i === 0 ? [side * (n2 ? 0.72 : 0.56), Y(1705), 0.12, (n2 ? 265 : 310) / px] : i === 1 ? [-side * 0.72, Y(1705), 0.1, 250 / px] : [side * 9, Y(1370), 0, 150 / px]; }
+      else if (!w0) [x, y, k] = i === 0 ? [n2 ? -0.12 : 0, 1.0, n2 ? 1.25 : 1.5] : i === 1 ? [0.6, 1.82, 0.7] : [-0.62, 1.86, 0.62];
+      else if (two) [x, y, z, k] = i === 0 ? [0, 1.9, 0.0, 0.52] : [0, 0.72, 0.1, 0.4];
+      else [x, y, z, k] = i === 0 ? [side * (sit ? 0.62 : 0.55), sit ? 1.36 : 1.2, 0.12, n2 ? 0.56 : 0.66] : i === 1 ? [side * 0.6, sit ? 1.85 : 1.76, 0, 0.44] : [-side * 0.72, 1.8, 0, 0.38];
       return { root, parts, x, y, z, s: k, at: i * 0.35 + (w0 ? 0.15 : 0), hero: i === 0, name: n, blob };
     }));
-    const sit = !two && w0 && SEATED.includes(actors[0]?.clip), close = !low && s.shot === 'close' && s.who.length === 1 && w0.kind !== 'robot';
-    let px = low ? (s.shot === 'wide' ? 385 : 410) : close ? 1120 : s.shot === 'mid' ? 630 : 580, G = low ? 1765 : 1650; if (two) px = low ? 385 : 500; if (sit) px *= low ? 1.3 : 1.14; if (!w0 && !low) { px = 470; G = 1560; }
-    props.forEach(p => { const hw = W / 2 / px, lim = Math.max(0.1, hw - 0.56 * p.s - 0.02); if (w0 || p.x) p.x = Math.sign(p.x || 1) * Math.min(Math.abs(p.x), lim) * (p.x ? 1 : 0); });
-    const shot: Shot = { key, plate, scene, actors, props, dir, fill, seat, S: px, G, pan: (seed % 2 ? 1 : -1) * (close ? 0.4 : 1), push: seed % 3 === 2 ? -1 : 1, depth: DEPTH[s.place] ?? 2 };
-    if (close) { this.pose(shot, 1.5, 4, s); const a = actors[0], hb = a.parts[a.parts.length - 1].bones['Head'], v = new THREE.Vector3(); hb.getWorldPosition(v); shot.G = 820 + (v.y + 0.07) * px; (shot as any).fx = v.x; }
+    props.forEach(p => { const lim = Math.max(0.1, hw - 0.56 * p.s - 0.02); if (w0 || p.x) p.x = Math.sign(p.x || 1) * Math.min(Math.abs(p.x), lim) * (p.x ? 1 : 0); });
+    const shot: Shot = { key, plate, scene, actors, props, dir, fill, seat, S: px, G, pan: (seed % 2 ? 1 : -1) * (close ? 0.4 : 1), push: seed % 3 === 2 ? -1 : 1, depth: Math.min(DEPTH[s.place] ?? 2, low ? 1.5 : 9) };
+    if (close) (shot as any).fx = 0;
     void ease; void r; return shot;
   }
   pose(o: Shot, t: number, dur: number, s: DrawSpec) {
@@ -119,7 +127,7 @@ export class Stage {
       if (a.loop) { // 화면 안쪽에서 카메라 쪽으로 걸어 나온다
         const sp = a.clip === 'run' ? 0.72 : 0.92, st = a.parts[0].pose(a.clip, 1, true).stride, need = st * dur * sp, k = Math.min(1, Math.max(o.depth * (a.clip === 'run' ? 1.7 : 1), 0.4) / Math.max(need, 0.01)), rate = sp * Math.max(k, 0.62); tt = 0.3 + t * rate; const dist = a.parts[0].pose(a.clip, tt, true).stride - a.parts[0].pose(a.clip, 0.3, true).stride, all = a.parts[0].pose(a.clip, 0.3 + dur * rate, true).stride - a.parts[0].pose(a.clip, 0.3, true).stride; z = dist - all + 0.25; yaw *= 0.35; }
       const L = a.parts[0].clips.clips[a.clip]; void L;
-      for (const p of a.parts) { p.pose(a.clip, tt, a.loop); if (!a.loop) p.nod(0.05 * S(t * 0.7 + a.seed), 0.03 * S(t * 1.1) + (['sad', 'tired'].includes(a.spec.mood) || a.spec.pose === 'sad' ? 0.34 : 0)); { const f = expression(a.spec.mood, t, a.seed, talk); if (a.spec.pose === 'meditate') f.blL = f.blR = 1; p.face(f); } }
+      for (const p of a.parts) { p.pose(a.clip, tt, a.loop); if (!a.loop) p.nod(0.05 * S(t * 0.7 + a.seed), 0.03 * S(t * 1.1) + (['sad', 'tired'].includes(a.spec.mood) || a.spec.pose === 'sad' ? 0.18 : 0)); { const f = expression(a.spec.mood, t, a.seed, talk); if (a.spec.pose === 'meditate') f.blL = f.blR = 1; p.face(f); } }
       a.root.rotation.y = yaw; a.root.position.set(a.x * (a.loop ? 1 : 1), 0, z); a.root.updateMatrixWorld(true);
       if (a.parts.length > 1) { const [b, h] = a.parts; h.root.position.set(0, 0, 0); h.root.updateMatrixWorld(true); b.bones['Neck'].getWorldPosition(v); h.bones['Neck'].getWorldPosition(u2); a.root.worldToLocal(v); a.root.worldToLocal(u2); h.root.position.copy(v.sub(u2)); }
       if (a.held) { const B = a.parts[0].bones, hd = B['R Hand'], fg = B['R Finger2'] || hd; hd.getWorldPosition(v); fg.getWorldPosition(u2); a.root.worldToLocal(v); a.root.worldToLocal(u2);

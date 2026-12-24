@@ -264,7 +264,7 @@ def space(t):
     for i in range(140): x, y = r.uniform(-14, 14), r.uniform(1.6, 40); s = r.uniform(.03, .32)*(1 if abs(x) > 1.3 else .3); sph(x, y, zf(x, y), s, mat('#7a7876', .95, bumps=1, nscale=5), (1, r.uniform(.7, 1.3), r.uniform(.4, .8)), 3)
     m, nt, b = nodes('earth'); n = noise(nt, coord(nt), .035, 12, .6); nt.links.new(ramp(nt, n, [(.42, '#0b2f63'), (.52, '#13508a'), (.55, '#4a6a3a'), (.66, '#8a7a4a')]), b.inputs['Base Color']); b.inputs['Roughness'].default_value = .5; sph(-20, 110, 62, 26, m, sub=6); m2, nt, b = nodes('cl'); n = noise(nt, coord(nt), .06, 14, .65); nt.links.new(ramp(nt, n, [(.48, (0, 0, 0, 1)), (.66, (1, 1, 1, 1))]), b.inputs['Alpha']); b.inputs['Base Color'].default_value = (1, 1, 1, 1); sph(-20, 110, 62, 26.3, m2, sub=6); area(0, -4.5, 3, 4, 2, 40, '#dfe8ff', (.6, 0, 0))
 def abstract(t):
-    c = {'day': ('#dfe7ee', '#9fc0dc', '#ffffff'), 'evening': ('#6a3548', '#d9785a', '#ffd9b0'), 'night': ('#1c2546', '#4a62b0', '#bcd0ff')}[t]; world([(0, c[0]), (1, c[0])], .25); m = mat(c[0], .32, 0, .02, 0, coat=.3); V, F = [], []
+    c = {'day': ('#dfe7ee', '#9fc0dc', '#ffffff'), 'evening': ('#8d6f5c', '#eab58c', '#fff0da'), 'night': ('#232c48', '#5a6fae', '#cfdcff')}[t]; world([(0, c[0]), (1, c[0])], .25); m = mat(c[0], .32, 0, .02, 0, coat=.3); V, F = [], []
     pr = [(-9, 0), (4.0, 0)]+[(4+1.8*math.sin(a), 1.8-1.8*math.cos(a)) for a in [i*math.pi/2/14 for i in range(1, 15)]]+[(5.8, 22)]
     for y, z in pr: V += [(-14, y, z), (14, y, z)]
     F = [(i*2, i*2+1, i*2+3, i*2+2) for i in range(len(pr)-1)]; me = bpy.data.meshes.new('cy'); me.from_pydata(V, [], F); me.materials.append(m); [setattr(p, 'use_smooth', True) for p in me.polygons]; link(bpy.data.objects.new('cy', me))
