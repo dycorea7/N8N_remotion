@@ -13,7 +13,7 @@ const ROOT = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
 const TYPE = { '.json': 'application/json', '.jpg': 'image/jpeg', '.glb': 'model/gltf-binary', '.js': 'text/javascript' };
 const findBrowser = async b => b || ['/usr/bin/google-chrome', '/usr/bin/google-chrome-stable', '/usr/bin/chromium'].find(p => fs.existsSync(p)) || (await ensureBrowser()).path;
 
-export async function film3d({ slots, fps, cast, frames, out, browser, publicDir, workers = Math.min(3, Math.max(2, os.cpus().length)), maxMinutes = 18 }) {
+export async function film3d({ slots, fps, cast, frames, out, browser, publicDir, workers = Math.min(3, Math.max(2, os.cpus().length)), maxMinutes = 22 }) {
   const t0 = Date.now(), tmp = fs.mkdtempSync(path.join(os.tmpdir(), 'film3d-')), exe = await findBrowser(browser), procs = [];
   const js = (await build({ entryPoints: [path.join(ROOT, 'src/real/film.ts')], bundle: true, write: false, format: 'iife', minify: true, logLevel: 'error', nodePaths: [path.join(ROOT, 'node_modules')] })).outputFiles[0].contents;
   // 일감: 장면마다 45프레임씩. 같은 장면은 되도록 같은 크롬이 이어서 그린다(준비 시간 절약)

@@ -46,7 +46,7 @@ const Card: React.FC<{ at?: number; w?: number | string; pad?: string | number; 
 
 /** 둥근 꼬리표 */
 const Chip: React.FC<{ text: string; color?: string; bg?: string; size?: number; icon?: React.ReactNode; style?: React.CSSProperties }> = ({ text, color = C.blue, bg = C.blueSoft, size = 30, icon, style }) => (
-  <div style={{ display: 'inline-flex', alignItems: 'center', gap: size * 0.3, padding: `${size * 0.3}px ${size * 0.7}px`, borderRadius: 999, background: bg, color, fontFamily: F.sans, fontWeight: 800, fontSize: size, letterSpacing: -0.5, whiteSpace: 'nowrap', ...style }}>{icon}{text}</div>
+  <div style={{ display: 'inline-flex', alignItems: 'center', gap: size * 0.3, padding: `${size * 0.3}px ${size * 0.7}px`, borderRadius: 999, background: bg, color, fontFamily: F.sans, fontWeight: 800, fontSize: size, letterSpacing: -0.5, whiteSpace: 'nowrap', textShadow: 'none', ...style }}>{icon}{text}</div>
 );
 
 /** 둥근 사각 아이콘 타일 */
@@ -58,8 +58,8 @@ const Tile: React.FC<{ I: React.FC<any>; size: number; color?: string; bg?: stri
 const Hl: React.FC<{ at: number; children: React.ReactNode }> = ({ at, children }) => {
   const e = useIn(at, 8);
   return (
-    <span style={{ position: 'relative', display: 'inline-block', zIndex: 0, color: e > 0.2 ? C.blue : C.ink }}>
-      <span style={{ position: 'absolute', left: '-0.08em', right: '-0.08em', bottom: '0.06em', height: '0.36em', borderRadius: '0.12em', background: C.blueSoft, zIndex: -1, transform: `scaleX(${e})`, transformOrigin: 'left' }} />
+    <span style={{ position: 'relative', display: 'inline-block', zIndex: 0, color: e > 0.2 ? C.hl : C.ink }}>
+      <span style={{ position: 'absolute', left: '-0.08em', right: '-0.08em', bottom: '0.06em', height: '0.36em', borderRadius: '0.12em', background: C.hlBand, zIndex: -1, transform: `scaleX(${e})`, transformOrigin: 'left' }} />
       {children}
     </span>
   );
@@ -157,7 +157,7 @@ const Stat: React.FC<P> = ({ scene, index, lang, durationInFrames }) => {
           </div>
           <div style={{ display: 'flex', alignItems: 'baseline', flexWrap: 'nowrap', marginTop: 50, color: C.ink, fontFamily: F.sans, fontWeight: 900, transform: `scale(${pulse})`, transformOrigin: 'left center' }}>
             {v.prefix && <span style={{ fontSize: size * 0.5, marginRight: 10 }}>{v.prefix}</span>}
-            <span style={{ fontSize: size, letterSpacing: -size * 0.045, lineHeight: 1, fontVariantNumeric: 'tabular-nums', color: done ? C.blue : C.ink }}>{shown}</span>
+            <span style={{ fontSize: size, letterSpacing: -size * 0.045, lineHeight: 1, fontVariantNumeric: 'tabular-nums', color: done ? C.hl : C.ink }}>{shown}</span>
             {v.suffix && <span style={{ fontSize: size * 0.42, marginLeft: 12 }}>{v.suffix}</span>}
           </div>
           {v.sub && <div style={{ fontFamily: F.sans, fontWeight: 600, fontSize: 34, color: C.gray, marginTop: 22, opacity: clamp01((frame - tm.endF) / 6), wordBreak: 'keep-all' }}>{v.sub}</div>}
@@ -201,7 +201,7 @@ const Chart: React.FC<P> = ({ scene, lang, durationInFrames }) => {
                 <div key={i} style={{ opacity: clamp01((frame - at[i] + 4) / 6) }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', marginBottom: 14 }}>
                     <span style={{ fontFamily: F.sans, fontWeight: 700, fontSize: land ? 40 : 46, color: C.ink2 }}>{it.label}</span>
-                    <span style={{ fontFamily: F.sans, fontWeight: 900, fontSize: land ? 46 : 58, color: best ? C.blue : C.ink, fontVariantNumeric: 'tabular-nums' }}>{fmt(it.value * e, Math.min(2, (String(it.value).split('.')[1] || '').length), lang)}{v.unit ? <span style={{ fontSize: 32, marginLeft: 4 }}>{v.unit}</span> : null}</span>
+                    <span style={{ fontFamily: F.sans, fontWeight: 900, fontSize: land ? 46 : 58, color: best ? C.hl : C.ink, fontVariantNumeric: 'tabular-nums' }}>{fmt(it.value * e, Math.min(2, (String(it.value).split('.')[1] || '').length), lang)}{v.unit ? <span style={{ fontSize: 32, marginLeft: 4 }}>{v.unit}</span> : null}</span>
                   </div>
                   <div style={{ height: land ? 34 : 44, borderRadius: 22, background: C.bg, overflow: 'hidden' }}>
                     <div style={{ width: `${Math.max(3, (it.value / max) * 100 * e)}%`, height: '100%', borderRadius: 22, background: best ? C.blue : '#b9c9f5' }} />
@@ -378,7 +378,7 @@ const Stepper: React.FC<P> = ({ scene, lang, durationInFrames }) => {
                       {on && <Lucide.Check size={40} color="#fff" strokeWidth={3.4} />}
                     </div>
                     <div style={{ flex: 1, opacity: on ? 1 : 0.35, transform: `translateX(${on ? (1 - e) * 30 : 0}px)`, marginTop: -20 }}>
-                      <div style={{ fontFamily: F.mono, fontWeight: 700, fontSize: 28, color: i === reached - 1 ? C.blue : C.gray, marginBottom: 6 }}>{it.label}</div>
+                      <div style={{ fontFamily: F.mono, fontWeight: 700, fontSize: 28, color: i === reached - 1 ? C.hl : C.gray, marginBottom: 6 }}>{it.label}</div>
                       <div style={{ fontFamily: F.sans, fontWeight: 800, fontSize: land ? 48 : 50, color: C.ink, letterSpacing: -1.2, lineHeight: 1.18, wordBreak: 'keep-all' }}>{it.text}</div>
                     </div>
                   </div>

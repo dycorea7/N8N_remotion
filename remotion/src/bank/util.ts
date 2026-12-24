@@ -18,12 +18,12 @@ export const C = {
   card: cv('card', RAW.card), ink: cv('ink', RAW.ink), ink2: cv('ink2', RAW.ink2), gray: cv('gray', RAW.gray), line: cv('line', RAW.line),
   blueSoft: cv('blueSoft', RAW.blueSoft), redSoft: cv('redSoft', RAW.redSoft), greenSoft: cv('greenSoft', RAW.greenSoft),
   orangeSoft: cv('orangeSoft', RAW.orangeSoft), purpleSoft: cv('purpleSoft', RAW.purpleSoft),
+  hl: cv('hl', RAW.blue), hlBand: cv('hlBand', RAW.blueSoft), // 강조 글자색: 사진 위에서는 밝은 파랑
 };
-/** 사진 배경 장면용 색: 카드는 투명, 글자는 흰색(그림자), 옅은 색 띠는 반투명 */
+/** 사진 배경 장면용 색: 카드는 투명, 글자는 흰색(그림자), 강조는 밝은 파랑. 꼬리표·아이콘 칸은 원래의 밝은 색 그대로 둔다(또렷하게) */
 export const PHOTO_VARS: Record<string, string> = {
   '--bk-card': 'rgba(0,0,0,0)', '--bk-ink': '#ffffff', '--bk-ink2': 'rgba(255,255,255,0.92)', '--bk-gray': 'rgba(255,255,255,0.82)',
-  '--bk-line': 'rgba(255,255,255,0.35)', '--bk-blueSoft': 'rgba(47,107,255,0.45)', '--bk-redSoft': 'rgba(240,68,79,0.45)',
-  '--bk-greenSoft': 'rgba(18,184,134,0.45)', '--bk-orangeSoft': 'rgba(255,138,61,0.45)', '--bk-purpleSoft': 'rgba(123,97,255,0.45)',
+  '--bk-line': 'rgba(255,255,255,0.35)', '--bk-hl': '#9cc0ff', '--bk-hlBand': 'rgba(47,107,255,0.55)',
   '--bk-shadow': 'none',
 };
 
