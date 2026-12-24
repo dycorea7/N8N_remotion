@@ -22,7 +22,7 @@ export class Human {
       const mat = m.material as THREE.MeshStandardMaterial; mat.envMapIntensity = 1;
       if (mat.map) mat.map.anisotropy = 8;
       if (mat.name === 'opacity') { mat.transparent = false; mat.alphaTest = 0.42; mat.side = THREE.DoubleSide; mat.roughness = 0.82; mat.envMapIntensity = 0.55; }
-      if (mat.name === 'head') { mat.roughness = 0.56; mat.normalScale.set(0.8, 0.8); mat.color.setRGB(1.2, 1.17, 1.15); skin(mat); }
+      if (mat.name === 'head') { mat.roughness = 0.56; mat.normalScale.set(0.8, 0.8); mat.color.setRGB(1.3, 1.31, 1.35); skin(mat); }
       if (mat.name === 'body') { mat.roughness = 0.78; }
     }
   }
