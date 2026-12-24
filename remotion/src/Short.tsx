@@ -47,7 +47,7 @@ export const Short: React.FC<ShortProps> = (props) => {
   const floorWords = React.useMemo(() => glyph ? Array.from(new Set(props.scenes.flatMap(s => s.narration.split(/\s+/)).map(w => w.replace(/[^\p{L}\p{N}]/gu, '')).filter(w => w.length >= 2))).slice(0, 120) : [], [glyph, props.scenes]);
   const View = bank ? BankSceneView : ed ? EditorialSceneView : pop ? PopSceneView : hud ? HudSceneView : glyph ? GlyphSceneView : SceneView;
   const t = frame / fps;
-  const sceneIndex = Math.max(0, props.scenes.findIndex(s => t >= s.start && t < s.end));
+  const hit = props.scenes.findIndex(s => t >= s.start && t < s.end), sceneIndex = Math.max(0, hit < 0 && t > 0 ? props.scenes.length - 1 : hit);
   const musicVol = props.musicVolume ?? 0.16;
   const logo = showLogo(props.logo, width, height);
   return (
@@ -56,7 +56,8 @@ export const Short: React.FC<ShortProps> = (props) => {
       <SkinWrap skin={skin || 'ai'}>
       {props.scenes.map((s, i) => {
         const from = Math.round(s.start * fps);
-        const dur = Math.max(1, Math.round(s.end * fps) - from);
+        // 마지막 장면은 영상 끝까지 (반올림 때문에 끝 한 프레임이 비어 하얗게 번쩍이지 않게)
+        const dur = Math.max(1, (i === props.scenes.length - 1 ? Math.max(durationInFrames, Math.round(s.end * fps)) : Math.round(s.end * fps)) - from);
         // 마지막 장면이 아니면 다음 장면과 OVERLAP 프레임 겹쳐 크로스페이드 (장면 사이가 어두워지지 않게)
         const ov = i < props.scenes.length - 1 ? Math.min(OVERLAP, Math.floor(dur / 3)) : 0;
         return (
