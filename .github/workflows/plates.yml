@@ -1,0 +1,50 @@
+# 실사풍 배경을 Blender로 미리 렌더한다 (tools3d). 'plates' 브랜치에 올릴 때만 돈다. 결과는 같은 브랜치에 커밋된다.
+name: plates
+on:
+  push:
+    branches: [plates]
+    paths: ['tools3d/plates.txt']
+permissions:
+  contents: write
+jobs:
+  list:
+    runs-on: ubuntu-latest
+    outputs: { places: '${{ steps.l.outputs.places }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - id: l
+        run: echo "places=$(grep -v '^#' tools3d/plates.txt | jq -R -s -c 'split("\n") | map(select(length > 0))')" >> "$GITHUB_OUTPUT"
+  render:
+    needs: list
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      max-parallel: 20
+      matrix: { item: '${{ fromJson(needs.list.outputs.places) }}' }
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: '3.13' }
+      - run: |
+          sudo apt-get update -qq && sudo apt-get install -y -qq libxi6 libxxf86vm1 libxfixes3 libxrender1 libgl1 libegl1 libxkbcommon0 libsm6 libice6 >/dev/null
+          pip install -q bpy==5.3.1 numpy
+      - name: render
+        env: { ITEM: '${{ matrix.item }}' }
+        run: |
+          cd tools3d; read -r place times <<< "$ITEM"
+          for t in $times; do python3 render.py "$place" "$t" out 1400 80 2>&1 | grep -E "밝기|화이트|완료|Error|error" ; done
+          echo "NAME=$place" >> "$GITHUB_ENV"; ls -la out
+      - uses: actions/upload-artifact@v4
+        with: { name: 'plate-${{ env.NAME }}', path: tools3d/out }
+  collect:
+    needs: render
+    if: always()
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with: { path: remotion/public/real/place, pattern: 'plate-*', merge-multiple: true }
+      - run: |
+          git config user.name plates; git config user.email plates@users.noreply.github.com
+          git add remotion/public/real/place; git commit -qm "Rendered backgrounds" || exit 0; git push origin HEAD:plates

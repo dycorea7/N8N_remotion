@@ -78,10 +78,20 @@ v2/v3 Daily Shorts를 끈 상태에서 수동 실행하세요. 텔레그램 메�
 
 `remotion/server.mjs`, `remotion/Dockerfile`, `deploy/`는 VPS 렌더 서버용입니다. GitHub Actions만 쓰면 필요 없습니다.
 
-## 첫 장면 입체 영상 (AI 영상 모델 없음)
+## 코드 그림 (AI 그림·영상 모델 없음)
+
+쇼츠의 모든 장면 그림은 `remotion/src/draw`가 캔버스로 그리고 움직입니다. 그림·영상 생성 비용은 0원입니다.
+
+- 대본을 쓰는 Claude가 장면마다 한 줄로 적습니다: `place=office; time=night; who=woman work tired; obj=clock; weather=rain; shot=wide` (규칙: n8n **Code Drawing Rules** 노드, `n8n/code/code_drawing_rules.js`)
+- `places.ts` 장소 20곳 · `people.ts` 관절 있는 인물(자세 20가지, 표정 7가지, 로봇) · `objects.ts` 움직이는 사물 60여 개 · `scene.ts` 카메라·날씨·조명 · `spec.ts` 설명 읽기(형식이 틀려도 가장 가까운 그림을 고름)
+- 한 영상 안에서는 같은 인물이 계속 나옵니다. 글씨 카드가 있는 장면은 인물을 아래쪽에 둡니다.
+- 사물을 늘리려면 `objects.ts`에 그리는 함수를 하나 추가하고 Code Drawing Rules 목록에 이름을 넣습니다.
+- 그림이 실패하면 글자 장면으로 렌더가 계속됩니다. 시험 렌더: Actions에서 `resume_url`에 `none`.
+
+## (예비) 사진 한 장 입체 영상
 
 `remotion/tools/parallax3d.py`가 그림 한 장의 깊이를 무료 모델(MiDaS small, MIT)로 재고, 카메라가 장면 안으로 들어가는 영상을 코드로 만듭니다. 영상 생성 비용은 0원입니다.
 
-- 켜는 곳: n8n **Build Render Job** 노드의 `MOTION_SCENES` (1 = 첫 장면만, 99 = 그림이 있는 모든 장면) → 장면에 `visual.motion3d: true`가 붙습니다.
+- 지금 쇼츠에서는 쓰지 않습니다. 작업 파일의 장면에 `visual.motion3d: true`를 넣으면 켜집니다.
 - 깊이 모델을 못 받으면 간단한 깊이로, 프로그램이 실패하면 그림 + 줌으로 나오고 렌더는 계속됩니다.
 - 시험 렌더: Actions에서 `resume_url`에 `none`을 넣으면 n8n에 알리지 않습니다.

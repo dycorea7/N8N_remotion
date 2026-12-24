@@ -18,7 +18,7 @@ function build(s: DrawSpec, seed: number, cast: number, low: boolean): Built {
   const two = s.who.length === 2, has = s.obj.length > 0;
   const who = s.who.map((q, i) => { // 같은 영상 안에서는 같은 성별·나이대면 같은 사람(얼굴·머리·옷)이 나온다
     const twin = i > 0 && s.who[0].kind === q.kind && (s.who[0].age >= 58) === (q.age >= 58) ? 50 : 0, id = cast * 31 + (q.kind === 'woman' ? 7 : 3) + (q.age >= 58 ? 11 : 0) + (q.suit ? 100 : 0) + twin;
-    const w = makeWho(q.kind, q.age, q.pose, q.mood, rng(id), id % 97 + i, q.suit); let h = Math.min(base, two ? 840 : 1480) * (q.kind === 'woman' ? 0.955 : 1) * (q.kind === 'robot' ? 0.86 : 1); if (seat(q.pose)) h *= 1.1; if (q.pose === 'meditate') h *= 1.3; const x = two ? (i ? 768 : 312) : q.pose === 'work' ? 400 : has ? (seed % 2 ? 392 : 690) : seat(q.pose) ? 590 : 540; return { w, h, x, flip: two ? i === 1 && !(s.who.every(z => ['walk', 'run'].includes(z.pose))) : x > 560 && has }; });
+    const w = makeWho(q.kind, q.age, q.pose, q.mood, rng(id), id % 97 + i, q.suit); let h = Math.min(base, two ? 840 : 1480) * (q.kind === 'woman' ? 0.955 : 1) * (q.kind === 'robot' ? 0.86 : 1); if (seat(q.pose)) h *= low ? 1.36 : 1.1; /* 글씨 장면: 앉은 얼굴이 자막 위로 올라오게 */ if (q.pose === 'meditate') h *= 1.3; const x = two ? (i ? 768 : 312) : q.pose === 'work' ? 400 : has ? (seed % 2 ? 392 : 690) : seat(q.pose) ? 590 : 540; return { w, h, x, flip: two ? i === 1 && !(s.who.every(z => ['walk', 'run'].includes(z.pose))) : x > 560 && has }; });
   const b: Built = { objs: s.obj, p, pl, who, seed, pan: (seed % 2 ? 1 : -1) * (s.shot === 'close' ? 0.5 : 1), push: seed % 3 === 2 ? -1 : 1, bits: Array.from({ length: 90 }, () => [r(), r(), r(), r()]) };
   if (cache.size > 3) cache.delete(cache.keys().next().value as string);   // 메모리: 앞 장면 레이어는 버린다
   cache.set(key, b); return b;
@@ -33,7 +33,7 @@ function obj(c: C2, name: string, x: number, y: number, k: number, t: number, at
 let ol: [HTMLCanvasElement, C2] | null = null;
 function objLayer(): [HTMLCanvasElement, C2] { if (!ol) ol = canvas(1000, 1000); const c = ol[1]; c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; c.clearRect(0, 0, 1000, 1000); c.lineCap = 'round'; c.lineJoin = 'round'; c.setTransform(2.5, 0, 0, 2.5, 0, 0); return ol; }
 
-function weather(c: C2, kind: string, t: number, b: Built) {
+export function weather(c: C2, kind: string, t: number, b: { bits: number[][]; p: Pal; dust?: number }) {
   const P = b.bits, p = b.p;
   if (kind === 'rain') { c.save(); c.globalAlpha = 0.55; for (let i = 0; i < 90; i++) { const q = P[i], sp = 1500 + q[2] * 900, y = (q[1] * 2300 + t * sp) % 2300 - 200, x = q[0] * 1400 - 100 - y * 0.13; line(c, [[x, y], [x - 6 - q[2] * 6, y + 46 + q[2] * 44]], '#dbe8ff', 2.2 + q[2] * 2.4); } c.restore(); c.fillStyle = rgba('#24344f', 0.16); c.fillRect(0, 0, W, H); }
   else if (kind === 'snow') P.forEach((q, i) => { const y = (q[1] * 2100 + t * (90 + q[2] * 130)) % 2100 - 80, x = (q[0] * 1200 + S(t * 0.9 + i) * 34) - 60; c.globalAlpha = 0.5 + q[3] * 0.5; circ(c, x, y, 2.5 + q[2] * q[2] * 11, '#fff'); });
@@ -43,7 +43,7 @@ function weather(c: C2, kind: string, t: number, b: Built) {
   else if (kind === 'fog') for (let i = 0; i < 4; i++) { const x = ((i * 460 + t * (26 + i * 9)) % 1900) - 400; const g = c.createRadialGradient(x, 1480 + i * 70, 0, x, 1480 + i * 70, 560); g.addColorStop(0, 'rgba(232,240,248,.32)'); g.addColorStop(1, 'rgba(232,240,248,0)'); c.fillStyle = g; c.fillRect(0, 800, W, 1200); }
   c.globalAlpha = 1;
   // 공기 중 먼지
-  c.save(); c.globalCompositeOperation = 'screen'; P.slice(0, 26).forEach((q, i) => { const x = (q[0] * W + t * (8 + q[2] * 14) * (i % 2 ? 1 : -1) + W) % W, y = (q[1] * H - t * (10 + q[3] * 16) + H) % H; circ(c, x, y, 1.4 + q[2] * q[2] * 6, rgba(p.light, 0.12 + 0.2 * Math.abs(S(t * 1.3 + i)))); }); c.restore();
+  c.save(); c.globalCompositeOperation = 'screen'; P.slice(0, Math.round(26 * (b.dust ?? 1))).forEach((q, i) => { const x = (q[0] * W + t * (8 + q[2] * 14) * (i % 2 ? 1 : -1) + W) % W, y = (q[1] * H - t * (10 + q[3] * 16) + H) % H; circ(c, x, y, 1.4 + q[2] * q[2] * 6, rgba(p.light, 0.12 + 0.2 * Math.abs(S(t * 1.3 + i)))); }); c.restore();
 }
 
 export function render(c: C2, s: DrawSpec, t: number, dur: number, seed: number, cast = 1, low = false) {
@@ -68,12 +68,16 @@ export function render(c: C2, s: DrawSpec, t: number, dur: number, seed: number,
     const n = s.obj.length, W0 = b.who[0];
     if (!s.who.length) { if (n && low) { obj(c, s.obj[0], n > 1 ? 380 : 540, 1470, n > 1 ? 1.75 : 2.1, t, 0, p, true, 0); if (n > 1) obj(c, s.obj[1], 790, 1430, 1.45, t, 0.3, p, false, 1); if (n > 2) obj(c, s.obj[2], 600, 1200, 0.8, t, 0.6, p, false, 2); } else if (n) { obj(c, s.obj[0], 540, n > 1 ? 1120 : 1140, n > 1 ? 2.25 : 2.7, t, 0, p, true, 0); if (n > 1) obj(c, s.obj[1], 850, 800, 1.2, t, 0.4, p, false, 1); if (n > 2) obj(c, s.obj[2], 236, 860, 1.12, t, 0.7, p, false, 2); } }
     else if (s.who.length === 2) { if (n) obj(c, s.obj[0], 540, low ? G - 600 : G - 820, low ? 0.95 : 1.35, t, 0.25, p, true, 0); if (n > 1) obj(c, s.obj[1], 540, low ? G - 330 : G - 470, low ? 0.75 : 0.85, t, 0.6, p, false, 1); }
-    else { const side = W0.w.pose === 'work' ? 1 : W0.flip ? -1 : 1, X = side > 0 ? 806 : 274; if (low) { const up = W0.w.pose === 'work' ? 560 : 430; if (n) obj(c, s.obj[0], X, G - up, n > 1 ? 1.25 : 1.5, t, 0.18, p, true, 0); if (n > 1) obj(c, s.obj[1], side > 0 ? 150 : 930, G - 470, 0.9, t, 0.5, p, false, 1); return; } if (n) obj(c, s.obj[0], X, G - (W0.w.pose === 'work' ? 760 : 560), n > 1 ? 1.5 : 1.75, t, 0.18, p, true, 0); if (n > 1) obj(c, s.obj[1], X + side * 20, G - (W0.w.pose === 'work' ? 1010 : 930), 1.1, t, 0.5, p, false, 1); if (n > 2) obj(c, s.obj[2], 540 - side * 330, G - 1010, 0.95, t, 0.8, p, false, 2); }
+    else { const side = W0.w.pose === 'work' ? 1 : W0.flip ? -1 : 1, X = side > 0 ? 806 : 274; if (low) { const seatd = ['sit', 'tired'].includes(W0.w.pose), up = W0.w.pose === 'work' ? 640 : seatd ? 300 : 430; if (n) obj(c, s.obj[0], X, G - up, n > 1 ? 1.25 : 1.5, t, 0.18, p, true, 0); if (n > 1) obj(c, s.obj[1], side > 0 ? 150 : 930, G - 470, 0.9, t, 0.5, p, false, 1); return; } if (n) obj(c, s.obj[0], X, G - (W0.w.pose === 'work' ? 760 : 560), n > 1 ? 1.5 : 1.75, t, 0.18, p, true, 0); if (n > 1) obj(c, s.obj[1], X + side * 20, G - (W0.w.pose === 'work' ? 1010 : 930), 1.1, t, 0.5, p, false, 1); if (n > 2) obj(c, s.obj[2], 540 - side * 330, G - 1010, 0.95, t, 0.8, p, false, 2); }
   });
   weather(c, pl.indoor && ['rain', 'snow', 'leaves', 'petals', 'fog'].includes(s.weather) ? '' : s.weather, t, b);
   // 색 보정·가장자리 어둡게·필름 입자
   c.save(); c.globalCompositeOperation = 'soft-light'; c.fillStyle = vgrad(c, 0, H, [rgba(p.sky[2], 0.22), rgba(p.light, 0.14), rgba(p.near, 0.3)]); c.fillRect(0, 0, W, H); c.restore();
-  const v = c.createRadialGradient(540, 980, 620, 540, 980, 1330); v.addColorStop(0, 'rgba(6,6,20,0)'); v.addColorStop(1, `rgba(6,6,20,${p.night ? 0.5 : 0.34})`); c.fillStyle = v; c.fillRect(0, 0, W, H);
+  finish(c, t, p.night);
+}
+/** 가장자리 어둡게 + 필름 입자 */
+export function finish(c: C2, t: number, night: boolean, k = 1) {
+  const v = c.createRadialGradient(540, 980, 620, 540, 980, 1330); v.addColorStop(0, 'rgba(6,6,20,0)'); v.addColorStop(1, `rgba(6,6,20,${(night ? 0.5 : 0.34) * k})`); c.fillStyle = v; c.fillRect(0, 0, W, H);
   if (!grain) { const [g, x] = canvas(256, 256), im = x.createImageData(256, 256), r = rng(5); for (let i = 0; i < im.data.length; i += 4) { const q = r() * 255; im.data[i] = im.data[i + 1] = im.data[i + 2] = q; im.data[i + 3] = 9; } x.putImageData(im, 0, 0); grain = g; }
   const fr = Math.floor(t * 12); c.save(); c.globalCompositeOperation = 'overlay'; for (let y = -(fr * 97 % 256); y < H; y += 256) for (let x = -(fr * 61 % 256); x < W; x += 256) c.drawImage(grain, x, y); c.restore();
 }
