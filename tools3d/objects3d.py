@@ -257,7 +257,13 @@ def plant():
     lathe([(0, -.46), (.17, -.46), (.24, -.12), (.26, -.11), (.26, -.06), (.22, -.06), (.2, -.12), (0, -.12)], pm('#d9784a', .7)); C(0, 0, -.11, .21, .03, pm('#3a271a', .95)); tube([(0, 0, -.1), (.02, 0, .08), (0, 0, .24)], .018, pm('#5fa83f', .5)); g = pm('#4fae3c', .38, 0, .4); [leaf(0, 0, z, L, w, a, .9, g) for z, L, w, a in ((.22, .34, .1, .1), (.22, .34, .1, 3.0), (.1, .28, .08, -.9), (.06, .26, .08, 3.9), (.24, .24, .07, 1.5), (.24, .2, .06, -1.6))]
 @ob
 def tree():
-    k = bpy.context.scene.collection.objects; o = globals()['TREE'](1.0, '#4f9a3a', 5, .07, .36); k.link(o); o.location = (0, 0, -.48); m = pm('#4f9a3a', .55); m2 = pm('#6b4a30', .9); ix = [p.material_index for p in o.data.polygons]; o.data.materials.clear(); o.data.materials.append(m2); o.data.materials.append(m); o.data.polygons.foreach_set('material_index', ix); m.use_backface_culling = False; C(0, 0, -.48, .22, .04, pm('#7a9a4a', .95))
+    m = pm('#4f9a3a', .55); w = pm('#6b4a30', .9); m.use_backface_culling = False; r = random.Random(4); C(0, 0, -.48, .22, .04, pm('#7a9a4a', .95)); tube([(0, 0, -.48, 1.3), (.01, 0, -.25, 1), (-.01, 0, 0, .7), (0, 0, .2, .3)], .035, w, 4); K = [(0, 0, .3, .2), (-.2, .02, .12, .17), (.21, -.02, .14, .17), (.05, -.15, .12, .16), (-.05, .16, .1, .16), (-.1, -.05, .33, .14), (.13, .05, .32, .14)]
+    [tube([(0, 0, -.12, 1), (x*.5, y*.5, z*.45-.03, .7), (x, y, z, .3)], .016, w, 3) for x, y, z, q in K[1:]]; V, F = [], []
+    for _ in range(3200):
+        x, y, z, q = r.choice(K); d = Vector((r.gauss(0, 1), r.gauss(0, 1), r.gauss(0, 1))).normalized()*q*r.random()**.28; e = Euler((r.random()*6.3, r.random()*6.3, r.random()*6.3)); s = r.uniform(.022, .04); b = len(V)
+        for p in ((0, -s, 0), (s*.55, 0, s*.15), (0, s*1.1, 0), (-s*.55, 0, s*.15)): v = Vector(p); v.rotate(e); V.append(tuple(v+d+Vector((x, y, z))))
+        F.append((b, b+1, b+2, b+3))
+    mesh(V, F, m, False)
 def flame(r, h, m, ph, name):
     n, K = 28, 18; V = []
     for j in range(K+1): u = j/K; q = r*(math.sin(min(1, u*1.02)**.62*math.pi)**.8 if u < 1 else 0)*(1-.25*u); V += [(q*math.cos(i*math.tau/n)*(1+.12*math.sin(3*i*math.tau/n+u*5+ph))+.06*math.sin(u*4.2+ph)*u, q*math.sin(i*math.tau/n)*.9, h*u) for i in range(n)]
@@ -336,7 +342,7 @@ def bed():
     group('g', g, (0, 0, .03), (.12, 0, .6), .82)
 @ob
 def globe():
-    J = json.load(open(os.environ.get('LAND', '/home/claude/k3d/wa/package/land-110m.json'))); sc, tr = J['transform']['scale'], J['transform']['translate']; A = []
+    J = json.load(open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'land-110m.json'))); sc, tr = J['transform']['scale'], J['transform']['translate']; A = []
     for a in J['arcs']:
         x = y = 0; q = []
         for d in a: x += d[0]; y += d[1]; q.append((x*sc[0]+tr[0], y*sc[1]+tr[1]))
@@ -439,6 +445,9 @@ def f_laptop():
 def f_bench():
     w = wood_ = pm('#8a5f3c', .6, 0, .1); k = pm('#24272b', .5, .7); [B(0, -.17+i*.115, .435, 1.35, .1, .035, w, .01) for i in range(4)]; [B(0, .27+i*.02, .58+i*.13, 1.35, .03, .1, w, .01, (-.15, 0, 0)) for i in range(3)]; [(B(s*.52, 0, .21, .05, .4, .42, k, .01), B(s*.52, .28, .56, .04, .03, .5, k, .008, (-.15, 0, 0))) for s in (-1, 1)]
 @ob
+def f_seat():
+    m = pm('#2f5f9a', .7); k = pm('#aab0b5', .3, .7); [(cush(x, 0, .39, .46, .46, .1, m, puff=.3), cush(x, .25, .52, .46, .09, .5, m, (-.12, 0, 0), .3)) for x in (-.48, 0, .48)]; B(0, .05, .36, 1.45, .4, .05, k, .015); [B(s*.5, .08, .17, .07, .3, .34, k, .015) for s in (-1, 1)]
+@ob
 def f_box():
     c = pm('#b98a56', .85); B(0, 0, 0, .4, .3, .28, c, .006); B(0, 0, .141, .4, .06, .002, pm('#d9b98a', .4), 0); B(0, -.151, .08, .06, .002, .12, pm('#d9b98a', .4), 0)
 @ob
@@ -454,7 +463,6 @@ def f_robot():
     for s in (-1, 1): C(s*.1, 0, .33, .055, .5, w, r2=.07, bev=.02); C(s*.1, 0, .55, .05, .08, j); cush(s*.1, -.04, .0, .14, .27, .1, w, puff=.4); S(s*.235, 0, 1.08, .062, j)
     group('head', lambda: (cush(0, 0, .0, .4, .34, .32, w, puff=.45), cush(0, -.1, .045, .33, .18, .2, d, puff=.5), [S(s*.075, -.197, .15, .03, e, (1, .35, 1.25)) for s in (-1, 1)], tube([(-.045, -.2, .085), (0, -.205, .072), (.045, -.2, .085)], .006, e, 6), [C(s*.21, 0, .16, .05, .04, j, 'x') for s in (-1, 1)], C(0, 0, .36, .008, .1, j), S(0, 0, .42, .025, e)), (0, 0, 1.24))
     for s, n in ((-1, 'armR'), (1, 'armL')): group(n, lambda: (C(0, 0, -.16, .045, .24, w, bev=.02), S(0, 0, -.3, .045, j), C(0, -.0, -.42, .04, .2, w, r2=.048, bev=.02), S(0, 0, -.56, .055, w), [C(x, -.02, -.62, .014, .07, j) for x in (-.03, 0, .03)]), (s*.26, 0, 1.08), (0, -s*.1, 0))
-globals()['TREE'] = __import__('lib').tree
 def export(name, out):
     reset(1); _p.clear(); global F_; F_ = bpy.data.fonts.load(FONT); OB[name](); bpy.context.view_layer.update()
     for o in [o for o in bpy.data.objects if o.type in ('CURVE', 'FONT') or o.modifiers]:

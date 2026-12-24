@@ -202,7 +202,7 @@ def street(t):
     if t != 'day': area(0, -4.5, 3.6, 4, 2, 70, '#ffd0a0', (.5, 0, 0)); point(-2.6, 2.2, 3.6, 160, '#ffc98a', .2)
 def rooftop(t):
     sky(t, 1, 1, {'day': 60, 'evening': 158, 'night': 60}[t]); plane(0, 0, 0, 16, 14, tiles('#8f908e', '#6f706e', 1.2, 1.2, .8, .08, .006)); box(0, 3.6, 0, 16, .25, .35, mat('#a5a29b', .9, bumps=.4), .02); m = mat('#2a2d31', .35, .8, 0, 0); [box(-7.5+i*.14, 3.6, .35, .018, .018, .8, m, .003, seg=1) for i in range(108)]; box(0, 3.6, 1.13, 16, .06, .05, m, .01); box(-3.3, 2.4, 0, 1.6, .45, .42, wood('#6a4a30', '#a37848', .6, along='x'), .02); plant(-4.3, 3.0, 1.2); plant(3.4, 2.9, 1.4); box(4.8, 2.6, 0, 1.2, .9, .9, mat('#c9ccce', .4, .4), .02)
-    city(t, 48, 60, 150, -58, .46, 30, 92)
+    city(t, 78, 64, 150, -58, .46, 40, 88)
     if t != 'day': tube([(-6, 3.5, 2.9), (-3, 3.4, 2.45), (0, 3.4, 2.75), (3, 3.4, 2.4), (6, 3.5, 2.9)], .006, m, 2); [sph(x, 3.42, 2.32+.0*x+.18*math.cos(x*1.05), .035, glow('#ffd28a', 40), sub=2) for x in [(-5.4+i*.6) for i in range(19)]]; [point(x, 3.2, 2.3, 24, '#ffc27a', .06) for x in (-4, -1.4, 1.4, 4)]; area(0, -4.5, 3.4, 4, 2, 46, '#ffd2a4', (.6, 0, 0))
 def park(t):
     sky(t, 1, 1, {'day': 55, 'evening': 140, 'night': 60}[t]); path = lambda x, y: abs(x-.35*math.sin(y*.16)*min(1, max(0, y)/6)) > 1.25; plane(0, 45, -.012, 140, 110, ground(['#3a5220', '#4f6b2b', '#64803a'], 1.2)); V = []; terrain(-1.4, 1.4, -7, 60, 6, 80, lambda x, y: .0, ground(['#a8977c', '#bcab90', '#8f7f66'], 6, .95, .5, .006))
@@ -264,7 +264,7 @@ def space(t):
     for i in range(140): x, y = r.uniform(-14, 14), r.uniform(1.6, 40); s = r.uniform(.03, .32)*(1 if abs(x) > 1.3 else .3); sph(x, y, zf(x, y), s, mat('#7a7876', .95, bumps=1, nscale=5), (1, r.uniform(.7, 1.3), r.uniform(.4, .8)), 3)
     m, nt, b = nodes('earth'); n = noise(nt, coord(nt), .035, 12, .6); nt.links.new(ramp(nt, n, [(.42, '#0b2f63'), (.52, '#13508a'), (.55, '#4a6a3a'), (.66, '#8a7a4a')]), b.inputs['Base Color']); b.inputs['Roughness'].default_value = .5; sph(-20, 110, 62, 26, m, sub=6); m2, nt, b = nodes('cl'); n = noise(nt, coord(nt), .06, 14, .65); nt.links.new(ramp(nt, n, [(.48, (0, 0, 0, 1)), (.66, (1, 1, 1, 1))]), b.inputs['Alpha']); b.inputs['Base Color'].default_value = (1, 1, 1, 1); sph(-20, 110, 62, 26.3, m2, sub=6); area(0, -4.5, 3, 4, 2, 40, '#dfe8ff', (.6, 0, 0))
 def abstract(t):
-    c = {'day': ('#dfe7ee', '#9fc0dc', '#ffffff'), 'evening': ('#6a3548', '#d9785a', '#ffd9b0'), 'night': ('#1c2546', '#4a62b0', '#bcd0ff')}[t]; world([(0, c[0]), (1, c[0])], .25); m = mat(c[0], .32, 0, .02, 0, coat=.3); V, F = [], []
+    c = {'day': ('#dfe7ee', '#9fc0dc', '#ffffff'), 'evening': ('#8d6f5c', '#eab58c', '#fff0da'), 'night': ('#232c48', '#5a6fae', '#cfdcff')}[t]; world([(0, c[0]), (1, c[0])], .25); m = mat(c[0], .32, 0, .02, 0, coat=.3); V, F = [], []
     pr = [(-9, 0), (4.0, 0)]+[(4+1.8*math.sin(a), 1.8-1.8*math.cos(a)) for a in [i*math.pi/2/14 for i in range(1, 15)]]+[(5.8, 22)]
     for y, z in pr: V += [(-14, y, z), (14, y, z)]
     F = [(i*2, i*2+1, i*2+3, i*2+2) for i in range(len(pr)-1)]; me = bpy.data.meshes.new('cy'); me.from_pydata(V, [], F); me.materials.append(m); [setattr(p, 'use_smooth', True) for p in me.polygons]; link(bpy.data.objects.new('cy', me))
