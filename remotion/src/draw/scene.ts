@@ -76,8 +76,8 @@ export function render(c: C2, s: DrawSpec, t: number, dur: number, seed: number,
   finish(c, t, p.night);
 }
 /** 가장자리 어둡게 + 필름 입자 */
-export function finish(c: C2, t: number, night: boolean, k = 1, film = true) {
-  const v = c.createRadialGradient(540, 980, 620, 540, 980, 1330); v.addColorStop(0, 'rgba(6,6,20,0)'); v.addColorStop(1, `rgba(6,6,20,${(night ? 0.5 : 0.34) * k})`); c.fillStyle = v; c.fillRect(0, 0, W, H); if (!film) return;
+export function finish(c: C2, t: number, night: boolean, k = 1) {
+  const v = c.createRadialGradient(540, 980, 620, 540, 980, 1330); v.addColorStop(0, 'rgba(6,6,20,0)'); v.addColorStop(1, `rgba(6,6,20,${(night ? 0.5 : 0.34) * k})`); c.fillStyle = v; c.fillRect(0, 0, W, H);
   if (!grain) { const [g, x] = canvas(256, 256), im = x.createImageData(256, 256), r = rng(5); for (let i = 0; i < im.data.length; i += 4) { const q = r() * 255; im.data[i] = im.data[i + 1] = im.data[i + 2] = q; im.data[i + 3] = 9; } x.putImageData(im, 0, 0); grain = g; }
   const fr = Math.floor(t * 12); c.save(); c.globalCompositeOperation = 'overlay'; for (let y = -(fr * 97 % 256); y < H; y += 256) for (let x = -(fr * 61 % 256); x < W; x += 256) c.drawImage(grain, x, y); c.restore();
 }

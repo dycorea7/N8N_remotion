@@ -7,7 +7,11 @@ import { clamp, ease, H, lerp, rng, spring, W } from '../draw/util';
 import type { DrawSpec, WhoSpec } from '../draw/spec';
 import { ClipSet, expression, Human, loadClips, loadHuman } from './human';
 const S = Math.sin, C = Math.cos;
-(THREE.ShaderChunk as any).tonemapping_pars_fragment = THREE.ShaderChunk.tonemapping_pars_fragment.replace(/vec3 CustomToneMapping\( vec3 color \) \{[^}]*\}/, `vec3 CustomToneMapping( vec3 color ) { vec3 c = pow( max( AgXToneMapping( color ), vec3( 0. ) ), vec3( .4545 ) ); c = c + ( c - .5 ) * .16 * ( 1. - abs( 2. * c - 1. ) ) * 2.; float l = dot( c, vec3( .2126, .7152, .0722 ) ); c = clamp( mix( vec3( l ), c, 1.22 ), 0., 1. ); return pow( c, vec3( 2.2 ) ); }`);
+const VIG = (w: number, h: number) => `float vig() { vec2 p = ( gl_FragCoord.xy / vec2( ${w.toFixed(1)}, ${h.toFixed(1)} ) - vec2( .5, .49 ) ) * vec2( 1080., 1920. ); return 1. - .34 * smoothstep( 640., 1330., length( p ) ); }\n`;
+const CHUNK = (w: number, h: number) => {
+(THREE.ShaderChunk as any).tonemapping_pars_fragment = ORIG.replace(/vec3 CustomToneMapping\( vec3 color \) \{[^}]*\}/, `${VIG(w, h)}vec3 CustomToneMapping( vec3 color ) { vec3 c = pow( max( AgXToneMapping( color ), vec3( 0. ) ), vec3( .4545 ) ); c = c + ( c - .5 ) * .16 * ( 1. - abs( 2. * c - 1. ) ) * 2.; float l = dot( c, vec3( .2126, .7152, .0722 ) ); c = clamp( mix( vec3( l ), c, 1.22 ), 0., 1. ) * vig(); return pow( c, vec3( 2.2 ) ); }`);
+};
+const ORIG = THREE.ShaderChunk.tonemapping_pars_fragment;
 type Meta = { tx: number; ty0: number; ty1: number; d: number; cz: number; exposure: number; wb?: number[]; nx: number; ny: number; inv: string; sun: { dir: number[]; color: number[]; energy: number; blocked: boolean } | null };
 type Plate = { mesh: THREE.Mesh; env: THREE.Texture; key: THREE.Vector3; keyCol: THREE.Color; keyI: number; meta: Meta; gain: number };
 /** 걸어 나올 수 있는 앞뒤 거리(m) */
@@ -26,10 +30,22 @@ export type Shot = { key: string; plate: Plate; scene: THREE.Scene; actors: Acto
 
 export class Stage {
   r: THREE.WebGLRenderer; pm: THREE.PMREMGenerator; cam = new THREE.Camera(); gl = new GLTFLoader(); cache = new Map<string, Promise<any>>(); shots = new Map<string, Promise<Shot>>(); blobTex: THREE.Texture;
-  constructor(public canvas: HTMLCanvasElement, public url: (p: string) => string, public q = 0.85, aa = true) {
+  constructor(public canvas: HTMLCanvasElement, public url: (p: string) => string, public q = 0.9, aa = false) {
+    CHUNK(Math.round(W * q), Math.round(H * q));
     this.r = new THREE.WebGLRenderer({ canvas, antialias: aa, preserveDrawingBuffer: true, powerPreference: 'high-performance' }); this.r.setPixelRatio(1); this.r.setSize(Math.round(W * q), Math.round(H * q), false);
     this.r.toneMapping = THREE.CustomToneMapping; this.r.shadowMap.enabled = true; this.r.shadowMap.type = THREE.PCFShadowMap; this.r.autoClear = false; this.pm = new THREE.PMREMGenerator(this.r);
     const c = document.createElement('canvas'); c.width = c.height = 128; const x = c.getContext('2d')!, g = x.createRadialGradient(64, 64, 0, 64, 64, 64); g.addColorStop(0, 'rgba(0,0,0,1)'); g.addColorStop(0.35, 'rgba(0,0,0,.62)'); g.addColorStop(1, 'rgba(0,0,0,0)'); x.fillStyle = g; x.fillRect(0, 0, 128, 128); this.blobTex = new THREE.CanvasTexture(c);
+  }
+  fx?: { tex: THREE.FramebufferTexture; scene: THREE.Scene; cam: THREE.OrthographicCamera };
+  /** 사람·사물이 있는 자리만 계단 현상을 없앤다 (FXAA). 화면 전체에 MSAA를 쓰면 두 배 느리다 */
+  smooth(o: Shot, px: number, G: number, wx: number) {
+    const w = this.canvas.width, h = this.canvas.height, q = this.q; let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9; const add = (x: number, y: number, r: number) => { x0 = Math.min(x0, x - r); x1 = Math.max(x1, x + r); y0 = Math.min(y0, y - r); y1 = Math.max(y1, y + r); };
+    o.actors.forEach(a => { const sx = W / 2 + (a.root.position.x - wx) * px, wide = (SEATED.includes(a.clip) ? 1.05 : 0.95) * px; add(sx, G - 0.5 * px, wide * 0.75); add(sx, G - 1.35 * px, wide * 0.8); }); o.props.forEach(p => add(W / 2 + (p.root.position.x - wx) * px, G - p.root.position.y * px, p.s * px * 0.72)); if (x1 < x0) return;
+    if (!this.fx) { const tex = new THREE.FramebufferTexture(w, h); tex.minFilter = tex.magFilter = THREE.LinearFilter; const scene = new THREE.Scene(); scene.add(new THREE.Mesh(new THREE.PlaneGeometry(2, 2), new THREE.ShaderMaterial({ depthTest: false, depthWrite: false, toneMapped: false, uniforms: { t: { value: tex } }, vertexShader: 'void main(){ gl_Position = vec4(position.xy, 0., 1.); }', fragmentShader: `uniform sampler2D t; const vec2 r = vec2(1. / ${w.toFixed(1)}, 1. / ${h.toFixed(1)}); float L(vec3 c){ return dot(c, vec3(.299, .587, .114)); }
+      void main(){ vec2 u = gl_FragCoord.xy * r; vec3 m = texture2D(t, u).rgb; float a = L(texture2D(t, u + vec2(-1., -1.) * r).rgb), b = L(texture2D(t, u + vec2(1., -1.) * r).rgb), c = L(texture2D(t, u + vec2(-1., 1.) * r).rgb), d = L(texture2D(t, u + r).rgb), e = L(m), lo = min(e, min(min(a, b), min(c, d))), hi = max(e, max(max(a, b), max(c, d))); if (hi - lo < max(.035, hi * .09)) { gl_FragColor = vec4(m, 1.); return; }
+        vec2 g = vec2(-((a + b) - (c + d)), (a + c) - (b + d)); float k = max((a + b + c + d) * .03125, .0078125), n = 1. / (min(abs(g.x), abs(g.y)) + k); g = clamp(g * n, -8., 8.) * r; vec3 A = .5 * (texture2D(t, u + g * -.16667).rgb + texture2D(t, u + g * .16667).rgb), B = A * .5 + .25 * (texture2D(t, u + g * -.5).rgb + texture2D(t, u + g * .5).rgb); float z = L(B); gl_FragColor = vec4(z < lo || z > hi ? A : B, 1.); }` }))); this.fx = { tex, scene, cam: new THREE.OrthographicCamera() }; (scene.children[0] as THREE.Mesh).frustumCulled = false; }
+    const X = clamp(Math.floor(x0 * q), 0, w), Y = clamp(Math.floor(h - y1 * q), 0, h), X1 = clamp(Math.ceil(x1 * q), 0, w), Y1 = clamp(Math.ceil(h - y0 * q), 0, h); if (X1 <= X || Y1 <= Y) return;
+    this.r.copyFramebufferToTexture(this.fx.tex); this.r.setScissorTest(true); this.r.setScissor(X, Y, X1 - X, Y1 - Y); this.r.render(this.fx.scene, this.fx.cam); this.r.setScissorTest(false);
   }
   /** 앞서 보낸 그리기가 끝날 때까지 기다린다 */
   sync() { const g = this.r.getContext(); g.readPixels(0, 0, 1, 1, g.RGBA, g.UNSIGNED_BYTE, this.px); }
@@ -45,8 +61,8 @@ export class Stage {
       const { nx, ny, tx, ty0, ty1, d, cz } = meta, dep = softDepth(atob(meta.inv), nx, ny), pos = new Float32Array(nx * ny * 3), uv = new Float32Array(nx * ny * 2), idx: number[] = [];
       for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) { const k = j * nx + i, inv = dep[k], z = Math.min(400, 1 / Math.max(inv, 1e-4)), u = i / (nx - 1), v = 1 - j / (ny - 1); pos.set([lerp(-tx, tx, u) * z, cz + lerp(ty0, ty1, v) * z, d - z], k * 3); uv.set([u, v], k * 2); if (i < nx - 1 && j < ny - 1) idx.push(k, k + nx, k + 1, k + 1, k + nx, k + nx + 1); }
       const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.BufferAttribute(pos, 3)); g.setAttribute('uv', new THREE.BufferAttribute(uv, 2)); g.setIndex(idx);
-      img.colorSpace = THREE.NoColorSpace; img.anisotropy = 4;
-      const m = new THREE.ShaderMaterial({ uniforms: { map: { value: img }, t: { value: 0 }, sea: { value: place === 'sea' ? 1 : 0 } }, depthWrite: false, depthTest: false, toneMapped: false, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: `varying vec2 v; uniform sampler2D map; uniform float t, sea; void main(){ vec2 u = v; if (sea > .5) { float m = smoothstep(.345, .33, v.y) * smoothstep(.235, .262, v.y); u += m * vec2(sin(v.y * 420. - t * 2.2), sin(v.x * 26. + v.y * 300. + t * 1.7)) * vec2(.0016, .0009) * smoothstep(.345, .25, v.y) * 2.; } gl_FragColor = vec4(texture2D(map, u).rgb, 1.); }` });
+      img.colorSpace = THREE.NoColorSpace; img.generateMipmaps = false; img.minFilter = THREE.LinearFilter;
+      const m = new THREE.ShaderMaterial({ uniforms: { map: { value: img }, t: { value: 0 }, sea: { value: place === 'sea' ? 1 : 0 } }, depthWrite: false, depthTest: false, toneMapped: false, vertexShader: 'varying vec2 v; void main(){ v = uv; gl_Position = projectionMatrix * modelViewMatrix * vec4(position, 1.); }', fragmentShader: `${VIG(Math.round(W * this.q), Math.round(H * this.q))} varying vec2 v; uniform sampler2D map; uniform float t, sea; void main(){ vec2 u = v; if (sea > .5) { float m = smoothstep(.345, .33, v.y) * smoothstep(.235, .262, v.y); u += m * vec2(sin(v.y * 420. - t * 2.2), sin(v.x * 26. + v.y * 300. + t * 1.7)) * vec2(.0016, .0009) * smoothstep(.345, .25, v.y) * 2.; } gl_FragColor = vec4(texture2D(map, u).rgb * vig(), 1.); }` });
       const mesh = new THREE.Mesh(g, m); mesh.frustumCulled = false; mesh.renderOrder = -10;
       // 주변 빛: 가장 밝은 쪽을 찾아 방향광(그림자)으로 떼어 낸다
       const { width: w, height: h, data } = hdr.image as any as { width: number; height: number; data: Float32Array }, wb = meta.wb || [1, 1, 1], ch = data.length / (w * h), D = new THREE.Vector3(), col = [0, 0, 0]; let E = 0;
@@ -85,7 +101,7 @@ export class Stage {
     // 사람이 받는 빛의 양을 시간대에 맞춘다: 넘치면 줄이고, 모자라면 카메라 쪽 보조광(사진 찍을 때의 반사판)으로 채운다
     const goal = time === 'night' ? 2.5 : time === 'evening' ? 2.9 : 3.4, envI = plate.gain * Math.PI * scene.environmentIntensity * ex * 0.75, dirI = dir.intensity * ex * 0.6, over = Math.max(1, (envI + dirI) / (goal * 0.86));
     scene.environmentIntensity /= over; dir.intensity /= over; const fill = new THREE.DirectionalLight(plate.keyCol.clone().lerp(new THREE.Color(1, 0.96, 0.92), s.place === 'stage' ? 0.9 : 0.65), Math.max(goal * 0.2, goal - (envI + dirI) / over) / 0.8 / ex); fill.position.set(seed % 2 ? -2.2 : 2.2, 3, 5); scene.add(fill);
-    const fl = new THREE.Mesh(new THREE.PlaneGeometry(14, 14), new THREE.ShadowMaterial({ opacity: lit ? 0.5 : 0.3 })); fl.rotation.x = -Math.PI / 2; fl.receiveShadow = true; fl.renderOrder = -6; scene.add(fl);
+    const fl = new THREE.Mesh(new THREE.PlaneGeometry(6, 8), new THREE.ShadowMaterial({ opacity: lit ? 0.5 : 0.3 })); fl.rotation.x = -Math.PI / 2; fl.position.z = -1.4; fl.receiveShadow = true; fl.renderOrder = -6; scene.add(fl);
     // 인물
     const seat: THREE.Object3D[] = [], actors = await Promise.all(s.who.map(async (q, i): Promise<Actor> => {
       const list = CLIP[q.pose] || CLIP.stand; let clip = list[(seed + i) % list.length]; if (q.pose === 'stand' && q.mood === 'worry') clip = 'worry'; if (q.pose === 'talk' && i === 1 && s.who[0].pose === 'talk') clip = 'listen';
@@ -158,7 +174,7 @@ export class Stage {
     const Gy = o.G + (px / o.S - 1) * (o.G - 1150), l = wx - W / 2 / px, rr = wx + W / 2 / px, bt = -(H - Gy) / px, tp = Gy / px;
     this.cam.position.set(cx, cz + cy, z); this.cam.updateMatrixWorld(true); this.cam.projectionMatrix.makePerspective((l - cx) / z * n, (rr - cx) / z * n, (tp - cz - cy) / z * n, (bt - cz - cy) / z * n, n, f); this.cam.projectionMatrixInverse.copy(this.cam.projectionMatrix).invert();
     this.r.toneMappingExposure = Math.pow(2, o.plate.meta.exposure); (o.plate.mesh.material as THREE.ShaderMaterial).uniforms.t.value = t; o.scene.add(o.plate.mesh);
-    this.r.clear(); this.r.render(o.scene, this.cam); o.scene.remove(o.plate.mesh);
+    this.r.clear(); this.r.render(o.scene, this.cam); o.scene.remove(o.plate.mesh); this.smooth(o, px, Gy, wx);
   }
 }
 /** 1/깊이를 부드럽게: 나뭇잎·가장자리에서 배경 그림이 찢어지지 않게 */
