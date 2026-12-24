@@ -27,7 +27,7 @@ export const SceneBg: React.FC<{ src: string; video?: string; videoStart?: numbe
           : <Img src={resolveSrc(src)!} style={{ width: '100%', height: '100%', objectFit: 'cover', filter }} />}
       </AbsoluteFill>
       {drawn && <AbsoluteFill style={{ background: mode === 'dark'
-        ? 'linear-gradient(180deg, rgba(8,8,24,0.66) 0%, rgba(8,8,24,0.5) 42%, rgba(8,8,24,0.1) 60%, rgba(8,8,24,0.3) 100%)'
+        ? 'linear-gradient(180deg, rgba(8,8,24,0.66) 0%, rgba(8,8,24,0.5) 42%, rgba(8,8,24,0.06) 62%, rgba(8,8,24,0.1) 100%)'
         : mode === 'paper' ? 'linear-gradient(180deg, rgba(240,238,232,0.9) 0%, rgba(240,238,232,0.8) 40%, rgba(240,238,232,0.1) 60%, rgba(240,238,232,0) 100%)'
         : `linear-gradient(180deg, ${color} 0%, ${color}f0 42%, ${color}26 62%, ${color}00 100%)` }} />}
       {!drawn && mode === 'dark' && <AbsoluteFill style={{ background: 'linear-gradient(180deg, rgba(0,0,0,0.62) 0%, rgba(0,0,0,0.45) 40%, rgba(0,0,0,0.55) 65%, rgba(0,0,0,0.78) 100%)' }} />}

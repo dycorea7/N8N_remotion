@@ -78,9 +78,19 @@ v2/v3 Daily Shorts를 끈 상태에서 수동 실행하세요. 텔레그램 메�
 
 `remotion/server.mjs`, `remotion/Dockerfile`, `deploy/`는 VPS 렌더 서버용입니다. GitHub Actions만 쓰면 필요 없습니다.
 
-## 코드 그림 (AI 그림·영상 모델 없음)
+## 실사풍 3D 장면 (AI 그림·영상 모델 없음, 비용 0원)
 
-쇼츠의 모든 장면 그림은 `remotion/src/draw`가 캔버스로 그리고 움직입니다. 그림·영상 생성 비용은 0원입니다.
+쇼츠의 모든 장면은 `remotion/src/real`이 실사풍 3D로 합성합니다. 실패하면 아래의 그림체(`src/draw`)로, 그것도 안 되면 글자 장면으로 렌더가 계속됩니다.
+
+- **공간** `remotion/public/real/place`: 장소 20곳 × 낮·저녁·밤을 Blender로 미리 렌더한 사진 같은 배경 + 깊이 + 주변 빛. 새벽·흐림은 색만 바꿉니다. 만드는 코드는 `tools3d/places.py`이고, 고친 뒤 `plates` 브랜치의 `tools3d/plates.txt`에 다시 만들 장소를 적어 올리면 GitHub이 렌더해 그 브랜치에 커밋합니다.
+- **사람** `remotion/public/real/people`: Microsoft Rocketbox 캐릭터와 모션 캡처(MIT, 라이선스 파일 포함). `src/real/human.ts`가 동작·표정·눈 깜빡임을 재생합니다.
+- **사물** `remotion/public/real/obj`: `tools3d/objects3d.py`가 만드는 3D 모형 64개 + 가구·로봇. `python3 objects3d.py <폴더> [이름]`
+- **합성** `src/real/stage.ts`: 배경의 빛으로 사람을 비추고 그림자·원근·카메라 움직임을 계산합니다. 그래픽카드 없이 CPU로 그리고, `lib/film3d.mjs`가 크롬 여러 개로 나눠 그려 영상 하나로 묶습니다.
+- 그림체로 되돌리려면 job.json에 `"draw_style": "flat"`.
+
+## 코드 그림 (그림체 · 3D가 실패할 때 쓰는 예비)
+
+`remotion/src/draw`가 같은 장면 설명으로 캔버스에 그리고 움직입니다. 비용은 0원입니다.
 
 - 대본을 쓰는 Claude가 장면마다 한 줄로 적습니다: `place=office; time=night; who=woman work tired; obj=clock; weather=rain; shot=wide` (규칙: n8n **Code Drawing Rules** 노드, `n8n/code/code_drawing_rules.js`)
 - `places.ts` 장소 20곳 · `people.ts` 관절 있는 인물(자세 20가지, 표정 7가지, 로봇) · `objects.ts` 움직이는 사물 60여 개 · `scene.ts` 카메라·날씨·조명 · `spec.ts` 설명 읽기(형식이 틀려도 가장 가까운 그림을 고름)

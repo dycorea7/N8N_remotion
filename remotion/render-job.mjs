@@ -13,6 +13,7 @@ import { bundle } from '@remotion/bundler';
 import { renderMedia, renderStill, selectComposition } from '@remotion/renderer';
 import { prepare } from './lib/prepare.mjs';
 import { sliceLongJob } from './lib/slice.mjs';
+import { film3d } from './lib/film3d.mjs';
 import { probeDuration, sceneDurations, clipAlignment } from './lib/cliptiming.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -97,7 +98,7 @@ await Promise.all((job.scenes || []).map(async (s, i) => {
 }));
 
 // ── 코드로 그리는 장면(visual.draw): 그림 파일 자리를 먼저 잡아 둔다 → prepare가 그림 있는 장면으로 다룬다 ──
-let drawnOk = 0, drawError = '';
+let drawnOk = 0, drawError = '', drawStyle = '';
 (job.scenes || []).forEach((s, i) => {
   const v = s && s.visual;
   if (!v || !v.draw || v.type === 'chapter') return;
@@ -140,13 +141,20 @@ if (drawn.length) {
   try {
     if (job.format === 'long') throw new Error('가로 영상은 아직 지원하지 않습니다');
     const seed = [...id].reduce((h, c) => (h * 31 + c.charCodeAt(0)) >>> 0, 7) % 9973;
+    const headY = props.style === 'keynote' ? 1294 : 1428; // 얼굴이 자막에 가리지 않는 높이: 자막이 낮은 keynote는 자막 위, 나머지는 자막 아래
     let from = 0;
-    const slots = drawn.map(({ s, i }) => { const dur = Math.ceil((s.end - s.start + 0.5) * props.fps); const x = { from, dur, draw: s.visual.draw, low: s.visual.type !== 'image', idx: drawn.findIndex(d => d.s.visual.draw === s.visual.draw), seed: 0 }; x.seed = seed + x.idx; from += dur; return x; });
+    const slots = drawn.map(({ s, i }) => { const dur = Math.ceil((s.end - s.start + 0.5) * props.fps); const x = { from, dur, draw: s.visual.draw, low: s.visual.type !== 'image', headY, idx: drawn.findIndex(d => d.s.visual.draw === s.visual.draw), seed: 0 }; x.seed = seed + x.idx; from += dur; return x; });
     const input = { fps: props.fps, durationInFrames: from, slots, cast: seed };
-    serveUrl = await makeBundle();
-    const comp = await selectComposition({ serveUrl, id: 'Drawn', inputProps: input, browserExecutable: BROWSER, timeoutInMilliseconds: 120000 });
     const film = path.join(dir, 'drawn.mp4');
-    await renderMedia({ serveUrl, composition: comp, inputProps: input, codec: 'h264', crf: 20, muted: true, imageFormat: 'jpeg', jpegQuality: 92, concurrency: '100%', outputLocation: film, browserExecutable: BROWSER, timeoutInMilliseconds: 120000 });
+    // 실사풍 3D로 먼저 만들고(lib/film3d.mjs), 안 되거나 너무 오래 걸리면 그림체(Drawn)로 만든다
+    const flat = async () => {
+      serveUrl = await makeBundle(); drawStyle = 'flat';
+      const comp = await selectComposition({ serveUrl, id: 'Drawn', inputProps: input, browserExecutable: BROWSER, timeoutInMilliseconds: 120000 });
+      await renderMedia({ serveUrl, composition: comp, inputProps: input, codec: 'h264', crf: 20, muted: true, imageFormat: 'jpeg', jpegQuality: 92, concurrency: '100%', outputLocation: film, browserExecutable: BROWSER, timeoutInMilliseconds: 120000 });
+    };
+    if (job.draw_style === 'flat') await flat();
+    else try { await film3d({ slots, fps: props.fps, cast: seed, frames: from, out: film, browser: BROWSER, publicDir: path.join(__dirname, 'public') }); drawStyle = 'real'; }
+    catch (e) { warnings.push('실사풍 3D 실패 → 그림체로 대신: ' + String((e && e.message) || e).slice(0, 300)); await flat(); }
     drawn.forEach(({ s }, k) => {
       const v = s.visual, pic = v.type === 'image' ? v.src : v.bgSrc, at = (slots[k].from + Math.min(slots[k].dur - 2, Math.round(1.4 * props.fps))) / props.fps;
       const r = spawnSync('ffmpeg', ['-hide_banner', '-nostdin', '-y', '-ss', at.toFixed(3), '-i', film, '-frames:v', '1', '-q:v', '2', path.join(__dirname, 'public', pic)], { encoding: 'utf8', maxBuffer: 16 * 1024 * 1024 });
@@ -154,7 +162,7 @@ if (drawn.length) {
       if (v.type === 'image') { v.video = `${rel}/drawn.mp4`; v.videoStart = slots[k].from / props.fps; } else { v.bgVideo = `${rel}/drawn.mp4`; v.bgVideoStart = slots[k].from / props.fps; }
       drawnOk++;
     });
-    console.log(`코드 그림 ${drawnOk}장면, ${(from / props.fps).toFixed(1)}초 (${((Date.now() - td) / 1000).toFixed(0)}초 걸림)`);
+    console.log(`코드 그림(${drawStyle}) ${drawnOk}장면, ${(from / props.fps).toFixed(1)}초 (${((Date.now() - td) / 1000).toFixed(0)}초 걸림)`);
   } catch (e) { // 그림이 실패해도 글자 장면으로 렌더는 계속한다
     drawError = String((e && e.message) || e).slice(0, 300); drawnOk = 0;
     warnings.push('코드 그림 실패 → 그림 없이: ' + drawError);
@@ -291,7 +299,7 @@ const result = {
   images: { ok: imgOk, failed: imgFail },
   clips: { ok: clipOk, failed: clipFail },
   motion3d: { ok: motionOk, failed: motionFail },
-  drawn: { ok: drawnOk, error: drawError },
+  drawn: { ok: drawnOk, style: drawStyle, error: drawError },
   loudness,
   warnings,
   source: job.source || null,

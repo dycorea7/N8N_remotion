@@ -33,7 +33,7 @@ function obj(c: C2, name: string, x: number, y: number, k: number, t: number, at
 let ol: [HTMLCanvasElement, C2] | null = null;
 function objLayer(): [HTMLCanvasElement, C2] { if (!ol) ol = canvas(1000, 1000); const c = ol[1]; c.setTransform(1, 0, 0, 1, 0, 0); c.globalAlpha = 1; c.globalCompositeOperation = 'source-over'; c.clearRect(0, 0, 1000, 1000); c.lineCap = 'round'; c.lineJoin = 'round'; c.setTransform(2.5, 0, 0, 2.5, 0, 0); return ol; }
 
-function weather(c: C2, kind: string, t: number, b: Built) {
+export function weather(c: C2, kind: string, t: number, b: { bits: number[][]; p: Pal; dust?: number }) {
   const P = b.bits, p = b.p;
   if (kind === 'rain') { c.save(); c.globalAlpha = 0.55; for (let i = 0; i < 90; i++) { const q = P[i], sp = 1500 + q[2] * 900, y = (q[1] * 2300 + t * sp) % 2300 - 200, x = q[0] * 1400 - 100 - y * 0.13; line(c, [[x, y], [x - 6 - q[2] * 6, y + 46 + q[2] * 44]], '#dbe8ff', 2.2 + q[2] * 2.4); } c.restore(); c.fillStyle = rgba('#24344f', 0.16); c.fillRect(0, 0, W, H); }
   else if (kind === 'snow') P.forEach((q, i) => { const y = (q[1] * 2100 + t * (90 + q[2] * 130)) % 2100 - 80, x = (q[0] * 1200 + S(t * 0.9 + i) * 34) - 60; c.globalAlpha = 0.5 + q[3] * 0.5; circ(c, x, y, 2.5 + q[2] * q[2] * 11, '#fff'); });
@@ -43,7 +43,7 @@ function weather(c: C2, kind: string, t: number, b: Built) {
   else if (kind === 'fog') for (let i = 0; i < 4; i++) { const x = ((i * 460 + t * (26 + i * 9)) % 1900) - 400; const g = c.createRadialGradient(x, 1480 + i * 70, 0, x, 1480 + i * 70, 560); g.addColorStop(0, 'rgba(232,240,248,.32)'); g.addColorStop(1, 'rgba(232,240,248,0)'); c.fillStyle = g; c.fillRect(0, 800, W, 1200); }
   c.globalAlpha = 1;
   // 공기 중 먼지
-  c.save(); c.globalCompositeOperation = 'screen'; P.slice(0, 26).forEach((q, i) => { const x = (q[0] * W + t * (8 + q[2] * 14) * (i % 2 ? 1 : -1) + W) % W, y = (q[1] * H - t * (10 + q[3] * 16) + H) % H; circ(c, x, y, 1.4 + q[2] * q[2] * 6, rgba(p.light, 0.12 + 0.2 * Math.abs(S(t * 1.3 + i)))); }); c.restore();
+  c.save(); c.globalCompositeOperation = 'screen'; P.slice(0, Math.round(26 * (b.dust ?? 1))).forEach((q, i) => { const x = (q[0] * W + t * (8 + q[2] * 14) * (i % 2 ? 1 : -1) + W) % W, y = (q[1] * H - t * (10 + q[3] * 16) + H) % H; circ(c, x, y, 1.4 + q[2] * q[2] * 6, rgba(p.light, 0.12 + 0.2 * Math.abs(S(t * 1.3 + i)))); }); c.restore();
 }
 
 export function render(c: C2, s: DrawSpec, t: number, dur: number, seed: number, cast = 1, low = false) {
@@ -73,7 +73,11 @@ export function render(c: C2, s: DrawSpec, t: number, dur: number, seed: number,
   weather(c, pl.indoor && ['rain', 'snow', 'leaves', 'petals', 'fog'].includes(s.weather) ? '' : s.weather, t, b);
   // 색 보정·가장자리 어둡게·필름 입자
   c.save(); c.globalCompositeOperation = 'soft-light'; c.fillStyle = vgrad(c, 0, H, [rgba(p.sky[2], 0.22), rgba(p.light, 0.14), rgba(p.near, 0.3)]); c.fillRect(0, 0, W, H); c.restore();
-  const v = c.createRadialGradient(540, 980, 620, 540, 980, 1330); v.addColorStop(0, 'rgba(6,6,20,0)'); v.addColorStop(1, `rgba(6,6,20,${p.night ? 0.5 : 0.34})`); c.fillStyle = v; c.fillRect(0, 0, W, H);
+  finish(c, t, p.night);
+}
+/** 가장자리 어둡게 + 필름 입자 */
+export function finish(c: C2, t: number, night: boolean, k = 1) {
+  const v = c.createRadialGradient(540, 980, 620, 540, 980, 1330); v.addColorStop(0, 'rgba(6,6,20,0)'); v.addColorStop(1, `rgba(6,6,20,${(night ? 0.5 : 0.34) * k})`); c.fillStyle = v; c.fillRect(0, 0, W, H);
   if (!grain) { const [g, x] = canvas(256, 256), im = x.createImageData(256, 256), r = rng(5); for (let i = 0; i < im.data.length; i += 4) { const q = r() * 255; im.data[i] = im.data[i + 1] = im.data[i + 2] = q; im.data[i + 3] = 9; } x.putImageData(im, 0, 0); grain = g; }
   const fr = Math.floor(t * 12); c.save(); c.globalCompositeOperation = 'overlay'; for (let y = -(fr * 97 % 256); y < H; y += 256) for (let x = -(fr * 61 % 256); x < W; x += 256) c.drawImage(grain, x, y); c.restore();
 }
