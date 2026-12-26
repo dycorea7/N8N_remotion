@@ -1,0 +1,96 @@
+// n8n 코드 노드들을 가짜 입력으로 차례로 돌려 본다: node run_nodes.mjs
+import fs from 'node:fs'; import path from 'node:path'; import assert from 'node:assert';
+import { fileURLToPath } from 'node:url';
+import { collectClips, insertClips } from '../../../remotion/lib/interview.mjs';
+import { prepare } from '../../../remotion/lib/prepare.mjs';
+const dir = path.join(path.dirname(fileURLToPath(import.meta.url)), '..');
+const AF = Object.getPrototypeOf(async function () {}).constructor;
+export const out = {};
+const items = a => a.map(x => (x && x.json !== undefined ? x : { json: x }));
+export const set = (n, a) => { out[n] = items(a); };
+const $ = n => { if (!out[n]) throw new Error('노드가 실행되지 않음: ' + n); return { first: () => out[n][0], all: () => out[n] }; };
+const $now = { toFormat: () => '20260101_000000' };
+export async function run(file, name, input) {
+  const inp = items(input);
+  const log = []; const con = { log: (...a) => log.push(a.join(' ')) };
+  out[name] = items(await new AF('$', '$json', '$input', '$now', 'console', fs.readFileSync(path.join(dir, file), 'utf8'))($, inp[0].json, { all: () => inp, first: () => inp[0] }, $now, con));
+  if (process.env.V) console.log('·', name, '|', log.join(' / ').slice(0, 300));
+  return out[name].map(x => x.json);
+}
+const speech = (t0, sents) => { const w = []; let t = t0; for (const s of sents) { for (const x of s.split(' ')) { w.push({ text: x, start: t, end: t + 0.3, type: 'word' }, { text: ' ', start: t + 0.3, end: t + 0.35, type: 'spacing' }); t += 0.35; } t += 0.4; } return { language_code: 'eng', words: w }; };
+
+export async function pipeline(nasaSearch) {
+  set('Read Clip Sheet', [
+    { row_number: 2, 상태: '완료', 주제: '옛 주제', 파일이름: 'old', 인물: 'A', 출처: 'x' },
+    { row_number: 3, 상태: '대기', 주제: 'AI와 우주', 파일이름: 'Clip One', 인물: '홍길동', 직함: '예시 CEO', 출처: '예시 채널', 출처링크: 'https://example.com', 라이선스: 'CC BY', 시작초: '', 끝초: '' },
+    { row_number: 4, 상태: '대기', 주제: '다른 주제', 파일이름: 'zzz', 인물: 'B', 출처: 'x' },
+    { row_number: 5, 상태: '대기 ', 주제: 'AI와 우주', 파일이름: '둘째.mp4', 인물: '김예시', 출처: '예시 강연', 시작초: '0:02', 끝초: 7 }]);
+  set('List Clip Files', [{ id: 'F1', name: 'clip one.MP4' }, { id: 'F2', name: '둘째.mp4'.normalize('NFD') }]);
+  const pc = await run('pick_clips.js', 'Pick Clips', [{}]);
+  assert.deepEqual(pc.map(x => [x.id, x.fileId, x.rowNumber, x.start, x.end]), [['C1', 'F1', 3, null, null], ['C2', 'F2', 5, 2, 7]]);
+  const seg = await run('clip_segments.js', 'Clip Segments', [speech(1, ['Hello and welcome to the show.', 'I think change is coming faster than anyone expected.', 'So start learning today.', 'Thank you.']), speech(0, ['One two three four five.', 'Six seven eight nine ten eleven.', 'Twelve thirteen fourteen.'])]);
+  const n2 = seg[0].prepared[1].segs.length;
+  const cr = await run('clip_ready.js', 'Clip Ready', [{ content: [{ type: 'text', text: 'ok ' + JSON.stringify({ clips: { C1: { from: 1, to: 2, ko: ['변화는 예상보다 훨씬 빨라요.', '오늘 배우기 시작하세요.'], gist: '빠르다' }, C2: { from: 0, to: 0, ko: Array(n2).fill('자막이에요.'), gist: 'g' } } }) }] }]);
+  const [a, b] = cr[0].clips;
+  assert(a.lines.length === 2 && a.start > 3 && a.lines[1].start < a.seconds && b.lines.length === n2 && b.start >= 1.5 && b.end <= 8);
+  const kit = JSON.parse(fs.readFileSync(path.join(dir, 'prompt_kit.json'), 'utf8'));
+  const br = await run('build_request.js', 'Build Longform Request', [kit]);
+  const pr = br[0].body.messages[0].content;
+  assert(!pr.includes('{{') && pr.includes('C2: 김예시') && pr.includes('Topic: AI와 우주'));
+  const N = i => `이 장면은 ${i}번 이야기예요. 로켓이 올라가는 모습을 보면서 우리가 무엇을 준비할지 천천히 같이 생각해 볼까요. 숫자는 ${i + 10}%라고 해 볼게요.`;
+  const chapters = Array.from({ length: 7 }, (_, c) => ({ title: '장 ' + (c + 1), scenes: Array.from({ length: 14 }, (_, k) => ({ narration: N(c * 14 + k), tone: 'curious', visual: k % 3 === 1 ? { type: 'image', prompt: 'a tall rocket lifting off from a launch pad at dawn', footage: 'rocket launch liftoff flames' } : k % 3 === 2 ? { type: 'stat', label: '비율', value: c * 14 + k + 10, suffix: '%', bg: 'a quiet city street at night with lights', bgFootage: 'city street night traffic' } : { type: 'headline', text: '핵심 ' + k } })) }));
+  chapters[0].scenes.splice(2, 0, { clip: 'C1' });
+  chapters[3].scenes.unshift({ clip: 'c2' });      // 챕터 첫 장면에 잘못 넣은 경우
+  chapters[4].scenes.splice(3, 0, { clip: 'C1' }); // 두 번 쓴 경우
+  chapters[6].scenes[13].visual = { type: 'outro', text: '끝', cta: '구독' };
+  const script = { title: '제목', description: '설명', tags: ['a'], hashtags: ['#a'], category: 'other', mood: 'calm_reflective', style: 'either', thumbnail: { text: '썸네일', prompt: 'a glowing city skyline at night' }, chapters };
+  const msg = { content: [{ type: 'text', text: JSON.stringify(script) }], stop_reason: 'end_turn' };
+  set('Claude - Longform Script', [msg]);
+  const lc = await run('length_check.js', 'Length Check', [msg]);
+  await run('final_script.js', 'Final Script', [lc[0].longEnough ? lc[0] : msg]);
+  const fr = await run('fact_check_request.js', 'Fact Check Request', [out['Final Script'][0]]);
+  assert(fr[0].body.messages[0].content.includes('- 홍길동: I think'));
+  const fv = await run('fact_verdict.js', 'Fact Verdict', [{ content: [{ text: '{"ok":false,"problems":[{"text":"t","issue":"i"}]}' }] }]);
+  assert(fv[0].fixBody.messages.length === 3);
+  const [p] = await run('parse_script.js', 'Parse Longform Script', [out['Final Script'][0]]);
+  assert.equal(p.scenes.length, 98);
+  assert.deepEqual(p.scenes.map((s, i) => (s.clipAfter ? i + ':' + s.clipAfter.map(c => c.id) : '')).filter(Boolean), ['1:C1', '41:C2']);
+  assert.equal(p.scenes[42].visual.type, 'chapter');
+  const tc = await run('tts_chunks.js', 'TTS Chunks', [p]); assert(tc.every(x => x.text.length <= 1600));
+  const fj = await run('prepare_footage_jobs.js', 'Prepare Footage Jobs', [{}]);
+  const nj = await run('nasa_jobs.js', 'NASA Jobs', [{}]);
+  assert(nj.length === 20 && fj.length > nj.length);
+  set('Pixabay Search', fj.map((j, k) => ({ hits: [{ id: k, duration: 12, tags: 'rocket, fire, sky', pageURL: 'https://pixabay.com/x', videos: { large: { url: 'https://cdn/x.mp4', width: 1920, height: 1080, size: 9e6, thumbnail: 'https://cdn/x.jpg' } } }] })));
+  set('NASA Search', await nasaSearch(nj));
+  const [fc] = await run('footage_candidates.js', 'Footage Candidates', [{}]);
+  const nasaN = Object.values(fc.cands).filter(c => c.list[0].id.toString().startsWith('nasa:')).length;
+  assert(nasaN > 0, 'NASA 후보가 없습니다');
+  const picks = Object.fromEntries(Object.keys(fc.cands).map(s => [s, s + '-C1']));
+  const [pf] = await run('pick_footage.js', 'Pick Footage', [{ content: [{ type: 'text', text: JSON.stringify({ picks }) }] }]);
+  set('Read Longform Log', [{ a: 1 }]);
+  const ij = await run('prepare_image_jobs.js', 'Prepare Image Jobs', [{}]);
+  set('Image Loop', ij.map(() => ({ images: [{ url: 'https://fal/x.jpg' }] })));
+  const script2 = p.scenes.map(s => s.narration).join('\n'), C = script2.split('');
+  set('TTS Unpack', [{ alignment: { characters: C, character_start_times_seconds: C.map((_, i) => i * 0.12), character_end_times_seconds: C.map((_, i) => i * 0.12 + 0.11) } }]);
+  set('Upload Voice to Drive', [{ id: 'V' }]); set('List Music Files', [{ id: 'M', name: 'calm_reflective_1.mp3' }]);
+  await run('build_render_job.js', 'Build Render Job', [{}]);
+  const job = JSON.parse(Buffer.from(out['Build Render Job'][0].binary.data.data, 'base64').toString());
+  const meta = out['Build Render Job'][0].json;
+  assert(meta.interviews === 2 && meta.nasaClips > 0 && meta.branch === 'interview-clips');
+  // 렌더러가 이 작업을 그대로 받아들이는지: 클립을 끼운 뒤에도 글자와 타이밍이 정확히 맞아야 한다
+  const list = collectClips(job).map(x => ({ ...x, dur: 8, video: 'job/a.mp4', poster: 'job/a.jpg' }));
+  const ins = insertClips(job, list), before = prepare(job), after = prepare({ ...job, scenes: ins.scenes, alignment: ins.alignment });
+  assert(after.alignmentExact && after.scenes.filter(s => s.interview).length === 2);
+  assert(Math.abs(after.durationInFrames - before.durationInFrames - 24 * 16.5) <= 2);
+  assert(Math.abs(after.scenes.at(-1).start - before.scenes.at(-1).start - 16.5) < 0.02);
+  set('Check Render Result', [{ chapters: after.chapters, nasa: 2, jobId: 'j' }]);
+  const [um] = await run('build_upload_meta.js', 'Build Upload Meta', [{}]);
+  assert(/🎬 영상 출처\n- 홍길동: 예시 채널 \(CC BY\) https:\/\/example.com\n- 김예시: 예시 강연\n- 우주·로켓 영상: NASA/.test(um.description) && um.chapterCount === 7);
+  let rows = await run('clip_rows.js', 'Clip Rows', [{}]); assert(rows[0].상태 === '거절' && rows[1].row_number === 5);
+  set('YouTube Upload', [{ uploadId: 'abc' }]); rows = await run('clip_rows.js', 'Clip Rows', [{}]); assert(rows[0].상태 === '완료' && rows[0].영상링크.endsWith('abc'));
+  return { fc, pf, job };
+}
+export const fakeNasa = async nj => nj.map((j, k) => ({ collection: { items: [
+  { data: [{ nasa_id: 'brief' + k, title: 'Launch Briefing' }], links: [{ href: 'https://images-assets.nasa.gov/video/b/b~thumb.jpg', render: 'image' }] },
+  { data: [{ nasa_id: 'Lift Off ' + k, title: 'Rocket Liftoff B-roll', description: 'NASA video' }], links: [{ href: 'http://images-assets.nasa.gov/video/Lift Off ' + k + '/Lift Off ' + k + '~thumb.jpg', rel: 'preview', render: 'image' }] }] } }));
+if (process.argv[1] === fileURLToPath(import.meta.url)) { const r = await pipeline(fakeNasa); console.log('모두 통과 | 실사', Object.keys(r.pf.picks).length, '컷, NASA', Object.values(r.pf.picks).filter(p => String(p.video).startsWith('nasa:')).length); }

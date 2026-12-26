@@ -4,6 +4,8 @@
 //   롱폼은 추가로 { format: 'long', fps: 24, chapters: [{title}], thumbnail: {text, highlight, src, badge} } (장면마다 chapter 번호)
 //   쇼츠도 thumbnail: {text, highlight, badge, scene?, src?} 를 주면 9:16 썸네일을 만든다.
 //   썸네일이 있으면 <출력>.jpg 도 만든다.
+//   장면의 clipBefore/clipAfter: 인터뷰 클립을 원래 소리로 끼워 넣는다 (lib/interview.mjs)
+//   visual.video/bgVideo = 'nasa:<ID>': NASA 영상에서 짧은 구간을 가져온다 (lib/nasa.mjs)
 // 결과 요약은 <출력>.result.json 으로 남긴다.
 import fs from 'node:fs';
 import { spawnSync } from 'node:child_process';
@@ -15,6 +17,8 @@ import { prepare } from './lib/prepare.mjs';
 import { sliceLongJob } from './lib/slice.mjs';
 import { film3d } from './lib/film3d.mjs';
 import { probeDuration, sceneDurations, clipAlignment } from './lib/cliptiming.mjs';
+import { buildVoice, collectClips, cutClip, insertClips, measureLoudness } from './lib/interview.mjs';
+import { fetchNasaClip } from './lib/nasa.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const [, , jobArg, outArg] = process.argv;
@@ -81,6 +85,15 @@ await Promise.all((job.scenes || []).map(async (s, i) => {
   for (const key of ['src', 'bgSrc', 'video', 'bgVideo']) {
     if ((key === 'src' || key === 'video') && v.type !== 'image') { if (key === 'video') delete v.video; continue; }
     if (key === 'bgVideo' && (v.type === 'image' || !v.bgSrc)) { delete v.bgVideo; continue; }
+    if ((key === 'video' || key === 'bgVideo') && String(v[key] || '').startsWith('nasa:')) {
+      const id = v[key].slice(5), pic = key === 'video' ? v.src : v.bgSrc, name = `nasa_${i}.mp4`;
+      try {
+        const r = await fetchNasaClip({ id, thumb: pic && String(pic).startsWith('job/') ? path.join(__dirname, 'public', pic) : '', out: path.join(dir, name), fps: Number(job.fps) || 30, size: job.format === 'long' ? [1920, 1080] : [1080, 1920] });
+        v[key] = `${rel}/${name}`; v[key + 'Start'] = 0; s.credit = '영상: NASA'; clipOk++;
+        console.log(`장면 ${i + 1} NASA ${id} ${r.start}초부터 (전체 ${r.duration}초, 차이 ${r.match})`);
+      } catch (e) { warnings.push(`장면 ${i + 1} NASA 영상 실패 → 정지 화면으로: ${e.message}`); delete v[key]; s.credit = '사진: NASA'; clipFail++; }
+      continue;
+    }
     if (!/^https?:\/\//.test(String(v[key] || ''))) continue;
     try {
       const isVid = key === 'video' || key === 'bgVideo';
@@ -128,6 +141,30 @@ if (job.no_voice) {
   const al = clipAlignment(sc.map(s => String(s.narration).trim()), sceneDurations(secs));
   job.alignment = al;
   console.log('clip timing: ' + secs.map(x => (x ? x.toFixed(2) : '-')).join(' / ') + ' → ' + al.total.toFixed(1) + 's');
+}
+
+// ── 인터뷰 클립: 나레이션을 끊고 클립의 원래 소리를 넣는다. 클립 없이 만들면 앞뒤 말이 어색해지므로 실패하면 렌더를 멈춘다 ──
+const ivList = job.no_voice ? [] : collectClips(job);
+let interviews = [];
+if (ivList.length) {
+  const voice = path.join(dir, 'voice.mp3'), narrationOnly = path.join(dir, 'voice_narration.mp3');
+  const lufs = measureLoudness(voice);
+  for (const x of ivList) {
+    const file = path.join(dir, `iv_src_${x.k}`);
+    if (/^https?:\/\//.test(String(x.clip.url || ''))) fs.writeFileSync(file, await fetchBuf(x.clip.url, 120e6));
+    else fs.copyFileSync(String(x.clip.url), file);
+    const c = cutClip({ file, clip: x.clip, dir, k: x.k, fps: Number(job.fps) || 30, voiceLufs: lufs && lufs.i, size: job.format === 'long' ? [1920, 1080] : [1080, 1920] });
+    Object.assign(x, { dur: c.dur, audio: c.audio, video: `${rel}/iv_${x.k}.mp4`, poster: `${rel}/iv_${x.k}.jpg` });
+    fs.rmSync(file, { force: true });
+    console.log(`인터뷰 ${x.k + 1} ${x.clip.name || ''} ${c.dur}초 (소리 ${c.gain > 0 ? '+' : ''}${c.gain}dB)`);
+  }
+  const ins = insertClips(job, ivList);
+  fs.renameSync(voice, narrationOnly);
+  buildVoice({ voice: narrationOnly, pieces: ins.pieces, audios: Object.fromEntries(ivList.map(x => [x.k, x.audio])), out: voice });
+  job.scenes = ins.scenes; job.alignment = ins.alignment; interviews = ins.inserts;
+  // 번들에 넣을 필요 없는 중간 파일은 지운다
+  fs.rmSync(narrationOnly, { force: true });
+  for (const x of ivList) for (const f of [x.audio, path.join(dir, `iv_${x.k}_raw.wav`)]) fs.rmSync(f, { force: true });
 }
 
 let props = prepare(job);
@@ -298,6 +335,8 @@ const result = {
   thumbnail: thumbPath ? path.basename(thumbPath) : null,
   images: { ok: imgOk, failed: imgFail },
   clips: { ok: clipOk, failed: clipFail },
+  interviews,
+  nasa: props.scenes.filter(s => /NASA/.test(s.credit || '')).length,
   motion3d: { ok: motionOk, failed: motionFail },
   drawn: { ok: drawnOk, style: drawStyle, error: drawError },
   loudness,

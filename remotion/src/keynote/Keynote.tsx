@@ -4,6 +4,7 @@
 //  - 처음: 워드마크가 마침표 속으로 접히고 점이 알약이 된다 / 끝: 알약 → 점 → 글자가 튀어나와 첫 프레임과 같아진다
 import React, { useLayoutEffect, useMemo, useState } from 'react';
 import { ChannelLogo, showLogo } from '../ChannelLogo';
+import { InterviewLayer, duck } from '../Interview';
 import '@fontsource-variable/archivo/wdth.css';
 import '@fontsource-variable/geist/index.css';
 import { AbsoluteFill, Audio, continueRender, delayRender, interpolate, OffthreadVideo, Sequence, useCurrentFrame, useVideoConfig } from 'remotion';
@@ -112,8 +113,9 @@ export const KeynoteShort: React.FC<ShortProps> = (props) => {
         {geos && lastPlan && frame >= durationInFrames - tail && <OutroTail u={(frame - (durationInFrames - tail)) / fps} origin={keys.length ? cursorAt(keys, durationInFrames - tail, fps, W, H) : { x: W / 2, y: H / 2 }} lang={props.lang} />}
         <Cursor x={cur.x} y={cur.y} pressed={cur.pressed} ring={cur.ring} scale={L.land ? 1 : 1.1} />
       </AbsoluteFill>
-      {showLogo(props.logo, W, H) && <ChannelLogo hideFrom={durationInFrames - tail} />}
       {ready && <KCaptions captions={props.captions} lang={props.lang} hideAfter={durationInFrames - tail + Math.round(0.3 * fps)} />}
+      <InterviewLayer scenes={props.scenes} />
+      {showLogo(props.logo, W, H) && <ChannelLogo hideFrom={durationInFrames - tail} />}
       {/* 효과음: 클릭마다 딸깍, 덮기·밀기는 휙 */}
       {keys.filter(k => k.act === 'click' || k.act === 'down').map((k, i) => <Sfx key={'c' + i} name="tick" at={k.f} volume={0.32} />)}
       {plans.map((p, i) => i > 0 && p.kin !== 'none' && <Sfx key={'w' + i} name="whoosh" at={p.from - (p.kin === 'flood' ? outF : p.kin === 'iris' ? IRIS_OUT : 0)} volume={p.kin === 'push' ? 0.16 : 0.2} />)}
@@ -121,7 +123,7 @@ export const KeynoteShort: React.FC<ShortProps> = (props) => {
       <Sfx name="whoosh" at={durationInFrames - tail} volume={0.2} />
       <Sfx name="pop" at={durationInFrames - tail + Math.round(fps * 1.04)} volume={0.28} />
       {props.audioSrc && <Audio src={resolveSrc(props.audioSrc)!} />}
-      {props.musicSrc && <Audio src={resolveSrc(props.musicSrc)!} loop volume={(f) => musicVol * interpolate(f, [0, fps * 1.5, durationInFrames - fps * 2.5, durationInFrames], [0, 1, 1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })} />}
+      {props.musicSrc && <Audio src={resolveSrc(props.musicSrc)!} loop volume={(f) => musicVol * duck(props.scenes, f / fps) * interpolate(f, [0, fps * 1.5, durationInFrames - fps * 2.5, durationInFrames], [0, 1, 1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })} />}
     </AbsoluteFill>
   );
 };

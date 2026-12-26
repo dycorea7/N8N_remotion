@@ -15,7 +15,9 @@ export type Visual = {
   video?: string; videoStart?: number; // 이미지 장면의 실사 영상 (src는 같은 영상의 정지 화면)
   overlay?: import('./ClipOverlay').Overlay; // 이미지·영상 장면 위에 함께 나오는 모션 그래픽 (Flow 쇼츠)
 };
-export type Scene = { start: number; end: number; narration: string; words: Word[]; visual: Visual; chapter?: number };
+/** 인터뷰 클립 장면: 나레이션 대신 클립의 원래 소리가 나온다 (소리는 나레이션 파일 안에 들어 있다, lib/interview.mjs) */
+export type Interview = { video: string; dur: number; name?: string; role?: string; source?: string; lines: { text: string; start: number; end: number }[] };
+export type Scene = { start: number; end: number; narration: string; words: Word[]; visual: Visual; chapter?: number; interview?: Interview; credit?: string };
 export type Caption = { start: number; end: number; words: Word[] };
 export type Chapter = { title: string; start: number };
 export type ShortProps = {

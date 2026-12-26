@@ -23,6 +23,7 @@ import { ED_THEME, FONT_LOADS as ED_FONTS } from './editorial/util';
 import { BankCaptions, BankChrome, BankSceneView } from './bank/scenes';
 import { BANK_THEME, FONT_LOADS as BANK_FONTS } from './bank/util';
 import { ChannelLogo, LOGO_BOX, showLogo } from './ChannelLogo';
+import { InterviewLayer, duck } from './Interview';
 import { BoardReveal, SKIN_FONT_LOADS, SkinBackground, SkinWrap, isSkin, skinTheme } from './skins';
 
 loadFonts();
@@ -76,12 +77,13 @@ export const Short: React.FC<ShortProps> = (props) => {
       {bank && <BankChrome index={sceneIndex} count={props.scenes.length} logo={logo} />}
       {bank ? <BankCaptions captions={props.captions} lang={props.lang} /> : ed ? <EditorialCaptions captions={props.captions} lang={props.lang} /> : pop ? <PopCaptions captions={props.captions} lang={props.lang} /> : hud ? <HudCaptions captions={props.captions} lang={props.lang} /> : <Captions captions={props.captions} theme={theme} lang={props.lang} />}
       {!hud && !pop && !ed && !bank && landscape && props.chapters && props.chapters.length > 1 && <ChapterLabel chapters={props.chapters} t={t} theme={theme} left={logo ? LOGO_BOX.x + LOGO_BOX.w + 22 : 56} />}
+      <InterviewLayer scenes={props.scenes} />
       {logo && <ChannelLogo />}
       {/* 진행 바 */}
       {!pop && !ed && !bank && <div style={{ position: 'absolute', left: 0, top: 0, height: 10, width: `${(frame / durationInFrames) * 100}%`, background: theme.accent, opacity: 0.85 }} />}
       {props.audioSrc && <Audio src={resolveSrc(props.audioSrc)!} />}
       {props.musicSrc && (
-        <Audio src={resolveSrc(props.musicSrc)!} loop volume={(f) => musicVol * interpolate(f, [0, fps * 1.5, durationInFrames - fps * 2.5, durationInFrames], [0, 1, 1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })} />
+        <Audio src={resolveSrc(props.musicSrc)!} loop volume={(f) => musicVol * duck(props.scenes, f / fps) * interpolate(f, [0, fps * 1.5, durationInFrames - fps * 2.5, durationInFrames], [0, 1, 1, 0], { extrapolateLeft: 'clamp', extrapolateRight: 'clamp' })} />
       )}
     </AbsoluteFill>
   );

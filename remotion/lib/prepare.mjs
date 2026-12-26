@@ -225,7 +225,15 @@ export function prepare(req) {
     // 그림을 코드로 입체 영상으로 바꿀 장면 (render-job.mjs가 tools/parallax3d.py로 만든다)
     if (s.visual && s.visual.motion3d) visual.motion3d = true;
     if (s.visual && s.visual.draw) visual.draw = String(s.visual.draw).slice(0, 400);
-    return { start, end, narration: narrations[i], words: sceneWords, visual, chapter };
+    const out = { start, end, narration: narrations[i], words: sceneWords, visual, chapter };
+    // 인터뷰 클립 장면 (lib/interview.mjs가 넣는다)과 실사 영상 출처 표시
+    const iv = s.interview;
+    if (iv && /^job\//.test(String(iv.video || ''))) out.interview = {
+      video: String(iv.video), dur: Number(iv.dur) || end - start, name: clean(iv.name, 30), role: clean(iv.role, 40), source: clean(iv.source, 70),
+      lines: (Array.isArray(iv.lines) ? iv.lines : []).map(l => ({ text: clean(l && l.text, 90), start: Number(l && l.start) || 0, end: Number(l && l.end) || 0 })).filter(l => l.text && l.end > l.start),
+    };
+    else if (s.credit) out.credit = clean(s.credit, 40);
+    return out;
   }).filter(s => s.end - s.start > 0.3);
 
   // 롱폼 챕터: 각 챕터의 첫 장면 시작 시각 (유튜브 설명란 타임스탬프에도 쓴다)
@@ -243,7 +251,8 @@ export function prepare(req) {
     lang,
     category: String(req.category || 'other'),
     scenes,
-    captions: chunkCaptions(words, lang, breakChars),
+    // 인터뷰 클립 구간의 자막은 클립 화면이 직접 그린다
+    captions: chunkCaptions(words, lang, breakChars).filter(c => !scenes.some(s => s.interview && c.start >= s.start - 0.01 && c.start < s.end - 0.01)),
     alignmentExact: exact,
     title: clean(req.title, 90),
     style: ['glyph', 'hud', 'pop', 'keynote', 'editorial', 'bank', 'flat', 'isometric', 'whiteboard', 'neon', 'ai'].includes(req.style) ? req.style : 'classic',

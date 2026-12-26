@@ -1,0 +1,42 @@
+name: Clip Test
+
+# interview-clips 브랜치 시험: n8n 코드 노드 점검 → 실제 NASA 검색 → 인터뷰 클립 + NASA 영상이 든 짧은 영상 렌더
+on:
+  push:
+    branches: [interview-clips]
+    paths: ['n8n/clips/**', 'remotion/lib/**', 'remotion/src/Interview.tsx', 'remotion/render-job.mjs', '.github/workflows/clip-test.yml']
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: remotion/package-lock.json
+      - name: Install ffmpeg
+        run: |
+          if ! command -v ffmpeg >/dev/null; then
+            curl -fsSL --retry 3 --max-time 300 -o /tmp/ff.tar.xz https://github.com/BtbN/FFmpeg-Builds/releases/download/latest/ffmpeg-master-latest-linux64-gpl.tar.xz
+            mkdir -p /tmp/ff && tar -xJf /tmp/ff.tar.xz -C /tmp/ff --strip-components=1 && sudo cp /tmp/ff/bin/ffmpeg /tmp/ff/bin/ffprobe /usr/local/bin/
+          fi
+      - run: node n8n/clips/test/run_nodes.mjs
+      - run: mkdir -p /tmp/live && node n8n/clips/test/nasa_live.mjs /tmp/live
+      - working-directory: remotion
+        run: npm ci --no-audit --no-fund && npx remotion browser ensure && node render-job.mjs /tmp/live/job.json /tmp/live/out.mp4
+      - run: |
+          cd /tmp/live && for t in 2 6 11 14.5; do ffmpeg -v error -y -ss $t -i out.mp4 -frames:v 1 -vf scale=640:-1 s$t.png; done
+          ffmpeg -v error -y -i s2.png -i s6.png -i s11.png -i s14.5.png -filter_complex "[0][1]hstack[a];[2][3]hstack[b];[a][b]vstack" sheet.jpg
+      - uses: actions/upload-artifact@v4
+        with:
+          name: clip-test
+          path: |
+            /tmp/live/sheet.jpg
+            /tmp/live/out.mp4
+          retention-days: 7
