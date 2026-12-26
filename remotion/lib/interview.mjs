@@ -36,6 +36,21 @@ export function measureLoudness(file) {
   return Number.isFinite(Number(j.input_i)) ? { i: Number(j.input_i), tp: Number(j.input_tp) } : null;
 }
 
+/** 위키미디어 공용의 긴 영상에서 필요한 구간만 가져온다 (전체를 받지 않는다). 반환값의 start/end는 잘라 온 파일 기준 */
+export const isCommons = url => /^https:\/\/upload\.wikimedia\.org\/[\w%./()'!,~*+-]+$/.test(String(url || ''));
+export function fetchCommonsSegment({ clip, out }) {
+  const a = Math.max(0, Number(clip.start) || 0), b = Number(clip.end);
+  if (!(b > a) || b - a > MAX_CLIP_SEC) throw new Error(`${clip.name || ''} 클립 구간이 잘못됐습니다: ${clip.start}~${clip.end}`);
+  let last;
+  for (let i = 0; i < 3; i++) {
+    try {
+      ff(['-user_agent', 'clip-renderer/1.0', '-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_on_network_error', '1', '-ss', String(a), '-t', String(round(b - a + 0.1)), '-i', clip.url, '-map', '0:v:0', '-map', '0:a:0', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '15', '-c:a', 'pcm_s16le', '-f', 'matroska', out], `${clip.name || ''} 위키미디어 구간 받기`);
+      return { ...clip, start: 0, end: round(b - a) };
+    } catch (e) { last = e; spawnSync('sleep', [String(3 * (i + 1))]); }
+  }
+  throw last;
+}
+
 /** 작업에서 클립을 나오는 순서대로 모은다. at = 이 번호의 장면 바로 앞에 끼운다 */
 export function collectClips(job) {
   const scenes = (job.scenes || []).filter(s => s && String(s.narration || '').trim());

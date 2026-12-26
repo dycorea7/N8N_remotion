@@ -90,7 +90,27 @@ export async function pipeline(nasaSearch) {
   set('YouTube Upload', [{ uploadId: 'abc' }]); rows = await run('clip_rows.js', 'Clip Rows', [{}]); assert(rows[0].상태 === '완료' && rows[0].영상링크.endsWith('abc'));
   return { fc, pf, job };
 }
+// 위키미디어 공용 영상 하나에서 두 구간을 고르는 경우
+export async function commonsPipeline(info) {
+  const row = (n, memo) => ({ row_number: n, 상태: '대기', 주제: 'T', 파일이름: '', 인물: '일론 머스크', 직함: 'CEO', 출처: '', 출처링크: 'https://commons.wikimedia.org/wiki/File:Conversation_with_Elon_Musk_-_World_Economic_Forum_Annual_Meeting_2026.webm', 메모: memo, 자료: '- fact A' });
+  set('Read Clip Sheet', [row(3, 'a'), row(4, 'b')]); set('List Clip Files', [{}]);
+  const pc = await run('pick_clips.js', 'Pick Clips', [{}]);
+  assert(pc.length === 2 && pc[1].src === 0 && pc[0].commons.startsWith('File:Conversation with Elon Musk - World'));
+  const ct = await run('commons_titles.js', 'Commons Titles', pc); assert.equal(ct.length, 1);
+  const cc = await run('commons_check.js', 'Commons Check', [info || { query: { pages: { 1: { videoinfo: [{ url: 'https://upload.wikimedia.org/wikipedia/commons/8/81/A.webm?utm_source=x', size: 3e8, mime: 'video/webm', duration: 2154, descriptionurl: 'https://commons.wikimedia.org/wiki/File:A.webm', derivatives: [{ src: 'https://upload.wikimedia.org/t/A.480p.webm', type: 'video/webm; codecs="vp9"', height: 480 }, { src: 'https://upload.wikimedia.org/t/A.240p.webm?utm=1', type: 'video/webm; codecs="vp9"', height: 240 }], extmetadata: { LicenseShortName: { value: 'CC BY 4.0' }, Artist: { value: '<a href="x">World Economic Forum</a>' }, DateTimeOriginal: { value: '2026-01-22' }, LicenseUrl: { value: 'https://creativecommons.org/licenses/by/4.0' } } }] } } } }]);
+  assert(!/\?/.test(cc[0].url + cc[0].audioUrl) && cc[0].artist === 'World Economic Forum');
+  const w = []; [['speaker_1', 'Welcome Elon to the stage.'], ['speaker_0', 'Solar is five times better in space.'], ['speaker_0', 'So we will launch AI satellites.'], ['speaker_1', 'Wow.'], ['speaker_0', 'The lowest cost place will be space.']].forEach(([s, x]) => x.split(' ').forEach(y => { const t = w.length * 0.4; w.push({ text: y, start: t, end: t + 0.35, type: 'word', speaker_id: s }); }));
+  const sg = await run('clip_segments.js', 'Clip Segments', [{ language_code: 'eng', words: w }]);
+  const pr = sg[0].body.messages[0].content; assert(pr.includes('1 [') && pr.includes('S0: Solar') && pr.includes('(same transcript as C1)') && sg[0].prepared[0].segs.length === 5);
+  const ans = (a, b) => [{ content: [{ type: 'text', text: JSON.stringify({ clips: { C1: { from: a[0], to: a[1], ko: ['가', '나', '다', '라'].slice(0, a[1] - a[0] + 1), gist: '' }, C2: { from: b[0], to: b[1], ko: ['가', '나', '다', '라', '마'].slice(0, b[1] - b[0] + 1), gist: '' } } }) }] }];
+  const cr = await run('clip_ready.js', 'Clip Ready', ans([1, 2], [4, 4]));
+  assert(cr[0].facts === '- fact A' && cr[0].clips[0].url === cc[0].url && /CC BY 4.0/.test(cr[0].clips[0].credit) && cr[0].clips[1].start > cr[0].clips[0].end - 0.01);
+  await assert.rejects(run('clip_ready.js', 'x', ans([1, 2], [2, 2])), /겹칩니다/);
+  await assert.rejects(run('clip_ready.js', 'x', ans([0, 1], [4, 4])), /여러 사람/);
+  const br = await run('build_request.js', 'B', [JSON.parse(fs.readFileSync(path.join(dir, 'prompt_kit.json'), 'utf8'))]); assert(br[0].body.messages[0].content.endsWith('- fact A'));
+  return cc[0];
+}
 export const fakeNasa = async nj => nj.map((j, k) => ({ collection: { items: [
   { data: [{ nasa_id: 'brief' + k, title: 'Launch Briefing' }], links: [{ href: 'https://images-assets.nasa.gov/video/b/b~thumb.jpg', render: 'image' }] },
   { data: [{ nasa_id: 'Lift Off ' + k, title: 'Rocket Liftoff B-roll', description: 'NASA video' }], links: [{ href: 'http://images-assets.nasa.gov/video/Lift Off ' + k + '/Lift Off ' + k + '~thumb.jpg', rel: 'preview', render: 'image' }] }] } }));
-if (process.argv[1] === fileURLToPath(import.meta.url)) { const r = await pipeline(fakeNasa); console.log('모두 통과 | 실사', Object.keys(r.pf.picks).length, '컷, NASA', Object.values(r.pf.picks).filter(p => String(p.video).startsWith('nasa:')).length); }
+if (process.argv[1] === fileURLToPath(import.meta.url)) { await commonsPipeline(); const r = await pipeline(fakeNasa); console.log('모두 통과 | 실사', Object.keys(r.pf.picks).length, '컷, NASA', Object.values(r.pf.picks).filter(p => String(p.video).startsWith('nasa:')).length); }

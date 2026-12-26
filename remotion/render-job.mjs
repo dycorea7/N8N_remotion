@@ -17,7 +17,7 @@ import { prepare } from './lib/prepare.mjs';
 import { sliceLongJob } from './lib/slice.mjs';
 import { film3d } from './lib/film3d.mjs';
 import { probeDuration, sceneDurations, clipAlignment } from './lib/cliptiming.mjs';
-import { buildVoice, collectClips, cutClip, insertClips, measureLoudness } from './lib/interview.mjs';
+import { buildVoice, collectClips, cutClip, fetchCommonsSegment, insertClips, isCommons, measureLoudness } from './lib/interview.mjs';
 import { fetchNasaClip } from './lib/nasa.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -151,9 +151,11 @@ if (ivList.length) {
   const lufs = measureLoudness(voice);
   for (const x of ivList) {
     const file = path.join(dir, `iv_src_${x.k}`);
-    if (/^https?:\/\//.test(String(x.clip.url || ''))) fs.writeFileSync(file, await fetchBuf(x.clip.url, 120e6));
+    let clip = x.clip;
+    if (isCommons(clip.url)) clip = fetchCommonsSegment({ clip, out: file });
+    else if (/^https?:\/\//.test(String(x.clip.url || ''))) fs.writeFileSync(file, await fetchBuf(x.clip.url, 120e6));
     else fs.copyFileSync(String(x.clip.url), file);
-    const c = cutClip({ file, clip: x.clip, dir, k: x.k, fps: Number(job.fps) || 30, voiceLufs: lufs && lufs.i, size: job.format === 'long' ? [1920, 1080] : [1080, 1920] });
+    const c = cutClip({ file, clip, dir, k: x.k, fps: Number(job.fps) || 30, voiceLufs: lufs && lufs.i, size: job.format === 'long' ? [1920, 1080] : [1080, 1920] });
     Object.assign(x, { dur: c.dur, audio: c.audio, video: `${rel}/iv_${x.k}.mp4`, poster: `${rel}/iv_${x.k}.jpg` });
     fs.rmSync(file, { force: true });
     console.log(`인터뷰 ${x.k + 1} ${x.clip.name || ''} ${c.dur}초 (소리 ${c.gain > 0 ? '+' : ''}${c.gain}dB)`);

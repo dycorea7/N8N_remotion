@@ -31,8 +31,8 @@ jobs:
       - working-directory: remotion
         run: npm ci --no-audit --no-fund && npx remotion browser ensure && node render-job.mjs /tmp/live/job.json /tmp/live/out.mp4
       - run: |
-          cd /tmp/live && for t in 2 6 11 14.5; do ffmpeg -v error -y -ss $t -i out.mp4 -frames:v 1 -vf scale=640:-1 s$t.png; done
-          ffmpeg -v error -y -i s2.png -i s6.png -i s11.png -i s14.5.png -filter_complex "[0][1]hstack[a];[2][3]hstack[b];[a][b]vstack,scale=960:-1" -q:v 6 sheet.jpg
+          cd /tmp/live && for t in 2 6 15 17; do ffmpeg -v error -y -ss $t -i out.mp4 -frames:v 1 -vf scale=640:-1 s$t.png; done
+          ffmpeg -v error -y -i s2.png -i s6.png -i s15.png -i s17.png -filter_complex "[0][1]hstack[a];[2][3]hstack[b];[a][b]vstack,scale=960:-1" -q:v 6 sheet.jpg
           echo "SHEET $(base64 -w0 sheet.jpg)"
       - uses: actions/upload-artifact@v4
         with:

@@ -16,7 +16,7 @@ if (chapters.length >= 3) {
   chapterBlock = '\n\n⏱ 목차\n' + chapters.map(function (c) { return fmt(c.start) + ' ' + c.title; }).join('\n');
 }
 // 출처: 인터뷰 클립(제목·링크·라이선스)과 NASA 영상
-const sources = p.clipsUsed.map(function (c) { return '- ' + c.name + ': ' + c.source + (c.license ? ' (' + c.license + ')' : '') + (c.sourceUrl ? ' ' + c.sourceUrl : ''); });
+const sources = p.clipsUsed.map(function (c) { return '- ' + c.name + ': ' + (c.credit || c.source) + (c.license && !c.credit ? ' (' + c.license + ')' : '') + (c.sourceUrl ? ' ' + c.sourceUrl : ''); }).filter(function (x, i, a) { return a.indexOf(x) === i; });
 if (Number(r.nasa) > 0) sources.push('- 우주·로켓 영상: NASA (images.nasa.gov)');
 const sourceBlock = '\n\n🎬 영상 출처\n' + sources.join('\n');
 const tail = sourceBlock + '\n\n' + (p.hashtags || []).join(' ');

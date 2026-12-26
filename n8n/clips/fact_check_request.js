@@ -13,13 +13,14 @@ const narr = scenes.map(x => String((x && x.narration) || '')).filter(Boolean).j
 const cards = scenes.map(x => x && x.visual).filter(v => v && (v.type === 'quote' || v.type === 'scripture')).map(v => '- [' + v.type + '] ' + v.text + ' — ' + (v.author || ''));
 // 인용이 없어도 통계·연구 결과 같은 숫자 주장이 있으니 항상 검사한다
 const clips = $('Clip Ready').first().json.clips.map(c => '- ' + c.name + ': ' + c.original).join('\n');
+const facts = $('Clip Ready').first().json.facts || '';
 const prompt = `You are a strict fact-checker for a Korean YouTube script. Check ONLY these three things:
 (a) Every direct quotation attributed to a named person (in the narration or on the quote cards): is it a well-documented quotation - a faithful Korean rendering of words that person actually wrote or said, traceable to their works, letters, speeches or a reliable quotation reference? Popular internet "quotes" that are misattributed, invented or only loosely inspired by the person are PROBLEMS. A sentence stated as "X said / 말했습니다 / 라고 했습니다" counts as a quotation.
 (b) Specific factual claims: about real named people or events (what they did, ages, years), and every statistic, percentage, amount or "research shows / 연구 결과" claim. A number presented as a fact or a study finding that is not well established (or is invented to sound precise) is a PROBLEM - suggest removing it or stating it generally without a made-up number.
 (c) Scripture: does that reference really contain that wording (Korean 개역개정)?
 The video plays real interview clips. These words are verified, so describing them faithfully is fine; a sentence that attributes something these words do not say is a PROBLEM:
 ${clips}
-Be strict: if you are not confident something is accurate, list it as a problem. Ignore opinions, advice and general statements.
+${facts ? 'These research notes are also verified; statements that match them are fine, statements that go beyond them are a PROBLEM:\n' + facts + '\n' : ''}Be strict: if you are not confident something is accurate, list it as a problem. Ignore opinions, advice and general statements.
 
 Narration:
 ${narr}
