@@ -50,7 +50,7 @@ export async function fetchNasaClip({ id, thumb, out, sec = 15, fps = 24, size =
   let best = -1, bestD = Infinity;
   frames.forEach((f, i) => { if (!f || spread(f) < 8) return; const d = ref ? diff(f, ref) : Math.abs(i - N / 2); if (d < bestD) { bestD = d; best = i; } });
   if (best < 0) throw new Error('NASA 영상에서 쓸 만한 화면을 찾지 못했습니다');
-  if (ref && bestD > 22) throw new Error('NASA 영상에서 미리보기와 같은 장면을 찾지 못했습니다 (차이 ' + bestD.toFixed(0) + ')');
+  if (ref && bestD > 14) throw new Error('NASA 영상에서 미리보기와 같은 장면을 찾지 못했습니다 (차이 ' + bestD.toFixed(0) + ')');
   const t = times[best];
 
   // 그 순간이 들어 있는 한 컷 안에서 시작한다 (앞 컷이 섞이지 않게)

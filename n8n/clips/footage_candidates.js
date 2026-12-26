@@ -18,7 +18,7 @@ try {
   nj.forEach(function (x, k) { if (!x.json.skip) nasa[x.json.sceneIndex] = ((((nr[k] || {}).json || {}).collection || {}).items) || []; });
 } catch (e) { console.log('NASA 검색 결과 없음'); }
 // NASA 영상: 회견·인터뷰·행사와 제3자 저작권 표시가 있는 것은 뺀다
-const NASA_SKIP = /briefing|conference|interview|remarks|ceremony|speech|panel|podcast|hearing|this week|town ?hall|q ?& ?a|student|kids|children|trailer|music video/i;
+const NASA_SKIP = /briefing|conference|interview|remarks|ceremony|speech|panel|podcast|hearing|this week|town ?hall|q ?& ?a|student|school|kids|children|trailer|music video|media|social|webcast|poll\b|inside ksc|down.to.earth|talks|profile/i;
 const NASA_RIGHTS = /copyright|©|courtesy|all rights reserved|getty|shutterstock/i;
 const nasaList = function (idx) {
   const out = [];
@@ -26,7 +26,7 @@ const nasaList = function (idx) {
     const d = (it.data || [])[0] || {}, id = String(d.nasa_id || '');
     const thumb = encodeURI(decodeURI(String(((it.links || []).find(function (l) { return l.render === 'image' || /\.(jpe?g|png)$/i.test(l.href || ''); }) || {}).href || ''))).replace(/^http:/, 'https:');
     if (out.length >= 2 || !id || used['nasa:' + id] || !/^https:.*\.(jpe?g|png)$/i.test(thumb)) return;
-    if (NASA_SKIP.test(d.title || '') || NASA_RIGHTS.test((d.title || '') + ' ' + (d.description || '') + ' ' + (d.secondary_creator || ''))) return;
+    if (NASA_SKIP.test((d.title || '') + ' ' + id.replace(/_/g, ' ')) || NASA_RIGHTS.test((d.title || '') + ' ' + (d.description || '') + ' ' + (d.secondary_creator || ''))) return;
     out.push({ id: 'nasa:' + id, tags: 'NASA: ' + String(d.title || '').slice(0, 100), thumb: thumb, video: 'nasa:' + id, poster: thumb, page: 'https://images.nasa.gov/details/' + encodeURIComponent(id), w: 1920, h: 1080, dur: 0, videoStart: 0 });
   });
   return out;
