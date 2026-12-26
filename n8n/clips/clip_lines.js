@@ -7,30 +7,47 @@ let r = null;
 try { r = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)).clips; } catch (e) { /* 아래에서 알린다 */ }
 if (!r) throw new Error('클립 구간 응답을 읽지 못했습니다: ' + raw.slice(0, 300));
 const MAX_SEC = 30;
-const norm = s => String(s || '').toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim();
 const FILLER = /^(u+m+|u+h+|e+r+m*|a+h+|h+m+|\.+|…|\p{L}{1,2}-)[,.…-]*$/iu;
+// 말더듬("uh, the, the")과 문장부호를 무시한 낱말 열: 고른 말의 위치를 이것으로 찾는다
+const tokens = list => { const o = []; list.forEach((w, i) => { if (FILLER.test(w)) return; for (const t of w.toLowerCase().replace(/[^\p{L}\p{N}]+/gu, ' ').trim().split(' ')) if (t && (!o.length || o[o.length - 1].t !== t)) o.push({ t, i }); }); return o; };
 const taken = [];
 const clips = src.map((c, k) => {
-  const segs = prepared[k].segs, last = segs.length - 1, a = r[c.id] || {};
-  const near = (n, words, part) => {   // 말한 줄 번호 근처에서 실제로 그 말이 있는 줄을 찾는다
-    const w = norm(words); if (!w) return -1;
-    for (let d = 0; d <= 15; d++) for (const i of [n - d, n + d]) {
-      if (!segs[i]) continue;
-      const joined = part === 'start' ? norm(segs[i].text + ' ' + (segs[i + 1] ? segs[i + 1].text : '')) : norm((segs[i - 1] ? segs[i - 1].text + ' ' : '') + segs[i].text);
-      if (part === 'start' ? joined.startsWith(w) : joined.endsWith(w)) return i;
-    }
-    return -1;
-  };
-  let from = 0, to = last;
-  if (!prepared[k].fixed) {
-    from = near(Math.floor(Number(a.from)), a.start_words, 'start'); to = near(Math.floor(Number(a.to)), a.end_words, 'end');
-    if (from < 0 || to < from) throw new Error(c.name + ' 클립(' + c.id + ')에서 고른 말이 받아쓴 내용과 맞지 않습니다 — 다시 실행하세요: ' + JSON.stringify(a).slice(0, 200));
-  }
-  while (to > from && segs[to].end - segs[from].start > MAX_SEC) to--;
-  if (taken.some(x => x.src === c.src && c.commons && from <= x.to && to >= x.from)) throw new Error(c.name + ' 클립이 같은 영상의 다른 클립과 겹칩니다 (' + c.id + ')');
-  taken.push({ src: c.src, from, to });
-  const t0 = segs[from].start, t1 = segs[to].end;
+  const segs = prepared[k].segs, a = r[c.id] || {};
   const all = ((stt[c.src] || {}).words || []).filter(w => w && w.type === 'word' && Number.isFinite(w.start) && Number.isFinite(w.end));
+  const isEnd = w => /[.!?…]["”’]?$/.test(w.text);
+  let t0 = segs[0].start, t1 = segs[segs.length - 1].end;
+  if (!prepared[k].fixed) {
+    const T = tokens(all.map(w => w.text));
+    const at = n => segs[Math.min(segs.length - 1, Math.max(0, Math.floor(Number(n)) || 0))];
+    // 고른 말이 실제로 나오는 곳 중 말한 줄 번호에 가장 가까운 곳
+    const find = (words, tail, hint, ok) => {
+      const full = tokens(String(words || '').split(/\s+/).filter(Boolean)).map(x => x.t);
+      for (const p of [full, tail ? full.slice(-3) : full.slice(0, 3)]) {
+        if (p.length < 2) continue;
+        let best = null;
+        for (let i = 0; i + p.length <= T.length; i++) {
+          if (!p.every((x, j) => T[i + j].t === x)) continue;
+          const w = all[T[tail ? i + p.length - 1 : i].i], t = tail ? w.end : w.start;
+          if (ok(t) && (best == null || Math.abs(t - hint) < Math.abs(best - hint))) best = t;
+        }
+        if (best != null) return best;
+      }
+      return null;
+    };
+    const h0 = at(a.from).start, h1 = at(a.to).end;
+    t0 = find(a.start_words, false, h0, t => Math.abs(t - h0) < 60);
+    t1 = t0 == null ? null : find(a.end_words, true, h1, t => t > t0 + 2 && t < t0 + 75);
+    if (t0 == null || t1 == null) throw new Error(c.name + ' 클립(' + c.id + ')에서 고른 말이 받아쓴 내용과 맞지 않습니다 — 다시 실행하세요: ' + JSON.stringify(a).slice(0, 200));
+    if (t1 - t0 > MAX_SEC) {   // 너무 길면 결론은 두고 앞 문장부터 줄인다
+      const w = all.find((x, i) => i && x.start > t0 && isEnd(all[i - 1]) && all[i - 1].speaker_id === x.speaker_id && t1 - x.start <= 22);
+      if (!w || t1 - w.start < 4) throw new Error(c.name + ' 클립(' + c.id + ')이 너무 깁니다 (' + Math.round(t1 - t0) + '초)');
+      t0 = w.start;
+    }
+  } else if (t1 - t0 > MAX_SEC) {
+    const w = all.filter(x => x.start >= t0 - 0.01 && x.end <= t0 + MAX_SEC); t1 = (w.filter(isEnd).pop() || w[w.length - 1]).end;
+  }
+  if (taken.some(x => x.src === c.src && c.commons && t0 < x.t1 && t1 > x.t0)) throw new Error(c.name + ' 클립이 같은 영상의 다른 클립과 겹칩니다 (' + c.id + ')');
+  taken.push({ src: c.src, t0, t1 });
   const inside = all.filter(w => w.start >= t0 - 0.01 && w.end <= t1 + 0.01);
   // 한 사람의 말이어야 한다 (상대의 짧은 맞장구는 소리만 남기고 자막에서 뺀다)
   const by = {}; inside.forEach(w => { const s = w.speaker_id || ''; by[s] = (by[s] || 0) + 1; });
