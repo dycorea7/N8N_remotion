@@ -26,6 +26,12 @@ export function skinTheme(skin: Skin, category: string): Theme {
   return themeFor(category);
 }
 
+/** 밝은 스킨(남색·검정 글자)은 어둡게 누른 사진·영상 위에서 글자가 묻힌다 → 그런 장면만 흰 글자와 어두운 카드로 */
+export const photoTheme = (skin: Skin | null, theme: Theme): Theme =>
+  skin === 'flat' || skin === 'isometric' || skin === 'whiteboard'
+    ? { ...theme, fg: '#FFFFFF', muted: '#DDE1EA', card: 'rgba(16,24,44,0.74)', cardBorder: 'rgba(221,225,234,0.28)' }
+    : theme;
+
 /** 스킨별 배경 */
 export const SkinBackground: React.FC<{ skin: Skin; sceneIndex: number }> = ({ skin, sceneIndex }) => {
   const f = useCurrentFrame();
@@ -120,9 +126,11 @@ export const SkinWrap: React.FC<{ skin: Skin; children: React.ReactNode }> = ({ 
        .${cls} [style*="font-size"]{ line-height: 1.15 !important; }`
     : skin === 'flat'
     ? `.${cls} [style*="rgba(255, 255, 255, 0.1)"]{ background: #FFFFFF !important; }
+       .${cls} .on-photo [style*="rgba(255, 255, 255, 0.1)"]{ background: rgba(255,255,255,0.2) !important; }
        .${cls} [style*="border-radius"]{ box-shadow: 0 10px 0 rgba(31,42,68,0.08), 0 18px 34px rgba(31,42,68,0.10) !important; }`
     : `.${cls} [style*="border-radius"]{ box-shadow: 6px 6px 0 #C9D4E6, 12px 12px 0 #B3C1DA, 22px 26px 30px rgba(30,45,80,0.22) !important; }
-       .${cls} [style*="rgba(255, 255, 255, 0.1)"]{ background: #FFFFFF !important; }`;
+       .${cls} [style*="rgba(255, 255, 255, 0.1)"]{ background: #FFFFFF !important; }
+       .${cls} .on-photo [style*="rgba(255, 255, 255, 0.1)"]{ background: rgba(255,255,255,0.2) !important; }`;
   const seed = 1 + (Math.floor(f / 3) % 4);
   return (
     <AbsoluteFill className={cls} style={skin === 'whiteboard' ? { filter: 'url(#wbRough)', fontSize: '115%' } : undefined}>
