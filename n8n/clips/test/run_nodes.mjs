@@ -59,7 +59,7 @@ export async function pipeline(nasaSearch) {
   const tc = await run('tts_chunks.js', 'TTS Chunks', [p]); assert(tc.every(x => x.text.length <= 1600));
   const fj = await run('prepare_footage_jobs.js', 'Prepare Footage Jobs', [{}]);
   const nj = await run('nasa_jobs.js', 'NASA Jobs', [{}]);
-  assert(nj.length === 20 && fj.length > nj.length);
+  assert(nj.length === 20 && fj.length > nj.length && nj[0].q === 'rocket launch');
   set('Pixabay Search', fj.map((j, k) => ({ hits: [{ id: k, duration: 12, tags: 'rocket, fire, sky', pageURL: 'https://pixabay.com/x', videos: { large: { url: 'https://cdn/x.mp4', width: 1920, height: 1080, size: 9e6, thumbnail: 'https://cdn/x.jpg' } } }] })));
   set('NASA Search', await nasaSearch(nj));
   const [fc] = await run('footage_candidates.js', 'Footage Candidates', [{}]);

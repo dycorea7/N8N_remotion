@@ -24,10 +24,10 @@ const nasaList = function (idx) {
   const out = [];
   (nasa[idx] || []).forEach(function (it) {
     const d = (it.data || [])[0] || {}, id = String(d.nasa_id || '');
-    const thumb = encodeURI(decodeURI(String(((it.links || []).find(function (l) { return l.render === 'image' || /\.(jpe?g|png)$/i.test(l.href || ''); }) || {}).href || ''))).replace(/^http:/, 'https:');
+    const thumb = encodeURI(decodeURI(String(((it.links || []).filter(function (l) { return /\.(jpe?g|png)$/i.test(l.href || '') && !((l.width || 0) > 2000); }).sort(function (a, b) { return (b.width || 0) - (a.width || 0); })[0] || {}).href || ''))).replace(/^http:/, 'https:');
     if (out.length >= 2 || !id || used['nasa:' + id] || !/^https:.*\.(jpe?g|png)$/i.test(thumb)) return;
     if (NASA_SKIP.test((d.title || '') + ' ' + id.replace(/_/g, ' ')) || NASA_RIGHTS.test((d.title || '') + ' ' + (d.description || '') + ' ' + (d.secondary_creator || ''))) return;
-    out.push({ id: 'nasa:' + id, tags: 'NASA: ' + String(d.title || '').slice(0, 100), thumb: thumb, video: 'nasa:' + id, poster: thumb, page: 'https://images.nasa.gov/details/' + encodeURIComponent(id), w: 1920, h: 1080, dur: 0, videoStart: 0 });
+    out.push({ id: 'nasa:' + id, tags: 'NASA: ' + String(d.title || '').slice(0, 100) + ' - ' + String(d.description || '').slice(0, 140), thumb: thumb, video: 'nasa:' + id, poster: thumb, page: 'https://images.nasa.gov/details/' + encodeURIComponent(id), w: 1920, h: 1080, dur: 0, videoStart: 0 });
   });
   return out;
 };
