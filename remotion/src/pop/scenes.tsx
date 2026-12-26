@@ -1,4 +1,5 @@
 import React from 'react';
+import { fitStat } from '../statFit';
 import { AbsoluteFill, Img, interpolate, useCurrentFrame, useVideoConfig } from 'remotion';
 import { resolveSrc } from '../assets';
 import { SceneBg } from '../SceneBg';
@@ -171,12 +172,12 @@ const Stat: React.FC<P> = ({ scene, index, lang, durationInFrames }) => {
   const shown = fmt(p >= 1 ? target : target * p, v.decimals || 0, lang);
   const pop = elastic(clamp01((frame - tm.endF) / 24));
   const n = shown.length + (v.prefix || '').length;
-  const size = n > 7 ? 210 : n > 4 ? 290 : 380;
+  const size = fitStat(n > 7 ? 210 : n > 4 ? 290 : 380, land ? 1500 : 940, v, fmt(target, v.decimals || 0, lang), 0.4, 0.32);
   return (
     <AbsoluteFill>
       <Bg color={bg}><Sunburst color={fg} opacity={0.16} /></Bg>
       <Center>
-        <div style={{ display: 'flex', alignItems: 'baseline', transform: `scale(${1 + 0.12 * (1 - pop) * (frame >= tm.endF ? 1 : 0)})` }}>
+        <div style={{ display: 'flex', alignItems: 'baseline', whiteSpace: 'nowrap', transform: `scale(${1 + 0.12 * (1 - pop) * (frame >= tm.endF ? 1 : 0)})` }}>
           {v.prefix && <span style={{ fontFamily: F.sans, fontWeight: 900, fontSize: size * 0.4, color: fg, marginRight: 10 }}>{v.prefix}</span>}
           <span style={{ position: 'relative', display: 'inline-block' }}>
             {/* 숫자가 멈추는 순간 윤곽 잔상이 바깥으로 퍼진다 */}

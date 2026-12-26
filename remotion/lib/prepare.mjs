@@ -78,6 +78,17 @@ function sanitizeOverlay(o) {
   return out;
 }
 
+/** 숫자 카드의 단위. 괄호 설명("만 기 (스타마인드)")은 아래 설명줄로 옮기고, 긴 단위는 글자 중간이 아니라 낱말 사이에서 끊는다 */
+export function splitUnit(suffix, sub) {
+  const raw = clean(suffix, 200), under = clean(sub, 200);
+  const m = raw.match(/^([^(（]*[^(（\s])\s*[(（]([^)）]*)[)）]?$/);
+  let unit = m ? m[1] : raw;
+  if (unit.length > 9) unit = unit.slice(0, 10).replace(/\s+\S*$/, '').slice(0, 9);
+  const note = m ? m[2].trim() : '';
+  const add = note && !under.includes(note) && under.length + note.length + 3 <= 40;
+  return { unit, sub: add ? (under ? under + ' · ' : '') + note : under };
+}
+
 /** Claude가 만든 visual을 검증하고 정리한다. 이상하면 headline으로 대체. */
 export function sanitizeVisual(v, narration) {
   const fallback = { type: 'headline', text: clean(narration, 40), highlight: [] };
@@ -118,7 +129,8 @@ export function sanitizeVisual(v, narration) {
   if (t === 'stat') {
     const value = num(v.value);
     if (value === null) return fallback;
-    return { ...out, value, prefix: clean(v.prefix, 4), suffix: clean(v.suffix, 6), label: clean(v.label, 28), sub: clean(v.sub, 40), decimals: Math.min(2, Math.max(0, Math.round(num(v.decimals) || (String(value).split('.')[1] || '').length))) };
+    const u = splitUnit(v.suffix, v.sub);
+    return { ...out, value, prefix: clean(v.prefix, 4), suffix: u.unit, label: clean(v.label, 28), sub: clean(u.sub, 40), decimals: Math.min(2, Math.max(0, Math.round(num(v.decimals) || (String(value).split('.')[1] || '').length))) };
   }
   if (t === 'chart') {
     const items = (Array.isArray(v.items) ? v.items : []).map(it => ({ label: clean(it && it.label, 10), value: num(it && it.value) })).filter(it => it.label && it.value !== null && it.value >= 0).slice(0, 5);

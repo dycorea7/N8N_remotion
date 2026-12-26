@@ -1,4 +1,5 @@
 import React from 'react';
+import { fitStat } from './statFit';
 import { AbsoluteFill, Audio, Easing, Img, interpolate, Sequence, spring, staticFile, useCurrentFrame, useVideoConfig } from 'remotion';
 import * as Lucide from 'lucide-react';
 import { resolveSrc } from './assets';
@@ -172,18 +173,18 @@ const Stat: React.FC<P> = ({ scene, theme, lang, durationInFrames }) => {
   const pop = spring({ frame: frame - startF - countLen, fps, config: { damping: 8, stiffness: 200 } });
   const R = 300, C = 2 * Math.PI * R;
   const digits = shown.length + (v.prefix || '').length + (v.suffix || '').length;
-  const size = digits > 9 ? 150 : digits > 6 ? 190 : 230;
+  const size = fitStat(digits > 9 ? 150 : digits > 6 ? 190 : 230, isPct ? 720 : 900, v, fmt(target, v.decimals || 0, lang), 0.45, 0.4);
   return (
     <Center>
       <Kicker text={v.label} theme={theme} />
-      <div style={{ position: 'relative', width: 720, height: isPct ? 720 : 'auto', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+      <div style={{ position: 'relative', width: isPct ? 720 : 900, height: isPct ? 720 : 'auto', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         {isPct && (
           <svg width={720} height={720} style={{ position: 'absolute', transform: 'rotate(-90deg)' }}>
             <circle cx={360} cy={360} r={R} fill="none" stroke={theme.card} strokeWidth={34} />
             <circle cx={360} cy={360} r={R} fill="none" stroke={theme.accent} strokeWidth={34} strokeLinecap="round" strokeDasharray={C} strokeDashoffset={C * (1 - (target / 100) * p)} />
           </svg>
         )}
-        <div style={{ fontFamily: SANS_FONT, fontWeight: 900, color: theme.fg, display: 'flex', alignItems: 'baseline', transform: `scale(${1 + 0.06 * Math.sin(Math.PI * Math.min(1, Math.max(0, pop)))})`, textShadow: `0 0 60px ${theme.blobA}` }}>
+        <div style={{ fontFamily: SANS_FONT, fontWeight: 900, color: theme.fg, display: 'flex', alignItems: 'baseline', whiteSpace: 'nowrap', transform: `scale(${1 + 0.06 * Math.sin(Math.PI * Math.min(1, Math.max(0, pop)))})`, textShadow: `0 0 60px ${theme.blobA}` }}>
           {v.prefix && <span style={{ fontSize: size * 0.45, color: theme.accent, marginRight: 10 }}>{v.prefix}</span>}
           <span style={{ fontSize: size, letterSpacing: -4, fontVariantNumeric: 'tabular-nums' }}>{shown}</span>
           {v.suffix && <span style={{ fontSize: size * 0.4, color: theme.accent, marginLeft: 12, fontWeight: 800 }}>{v.suffix}</span>}
