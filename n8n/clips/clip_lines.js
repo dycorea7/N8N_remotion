@@ -1,7 +1,7 @@
 // 고른 구간이 실제 발언과 같은지 대조하고, 그 구간의 낱말로 자막 줄을 만들어 번역을 부탁한다
 const src = $('Pick Clips').all().map(i => i.json);
 const prepared = $('Clip Segments').first().json.prepared;
-const stt = $('ElevenLabs Transcribe').all().map(i => i.json);
+const stt = $($('Load Transcript').isExecuted ? 'Load Transcript' : 'ElevenLabs Transcribe').all().map(i => i.json);
 const raw = ($json.content || []).filter(c => c && c.type === 'text').map(c => c.text).join('');
 let r = null;
 try { r = JSON.parse(raw.slice(raw.indexOf('{'), raw.lastIndexOf('}') + 1)).clips; } catch (e) { /* 아래에서 알린다 */ }

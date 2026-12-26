@@ -8,7 +8,7 @@ const AF = Object.getPrototypeOf(async function () {}).constructor;
 export const out = {};
 const items = a => a.map(x => (x && x.json !== undefined ? x : { json: x }));
 export const set = (n, a) => { out[n] = items(a); };
-const $ = n => { if (!out[n]) throw new Error('노드가 실행되지 않음: ' + n); return { first: () => out[n][0], all: () => out[n] }; };
+const $ = n => { if (!out[n]) return { isExecuted: false, first: () => { throw new Error('노드가 실행되지 않음: ' + n); }, all: () => { throw new Error('노드가 실행되지 않음: ' + n); } }; return { isExecuted: true, first: () => out[n][0], all: () => out[n] }; };
 const $now = { toFormat: () => '20260101_000000' };
 export async function run(file, name, input) {
   const inp = items(input);
@@ -20,6 +20,7 @@ export async function run(file, name, input) {
 const speech = (t0, sents) => { const w = []; let t = t0; for (const s of sents) { for (const x of s.split(' ')) { w.push({ text: x, start: t, end: t + 0.3, type: 'word' }, { text: ' ', start: t + 0.3, end: t + 0.35, type: 'spacing' }); t += 0.35; } t += 0.4; } return { language_code: 'eng', words: w }; };
 
 export async function pipeline(nasaSearch) {
+  for (const k of Object.keys(out)) delete out[k];
   set('Read Clip Sheet', [
     { row_number: 2, 상태: '완료', 주제: '옛 주제', 파일이름: 'old', 인물: 'A', 출처: 'x' },
     { row_number: 3, 상태: '대기', 주제: 'AI와 우주', 파일이름: 'Clip One', 인물: '홍길동', 직함: '예시 CEO', 출처: '예시 채널', 출처링크: 'https://example.com', 라이선스: 'CC BY', 시작초: '', 끝초: '' },
@@ -96,6 +97,7 @@ export async function pipeline(nasaSearch) {
 }
 // 위키미디어 공용 영상 하나에서 두 구간을 고르는 경우
 export async function commonsPipeline(info) {
+  delete out['Load Transcript'];
   const row = (n, memo) => ({ row_number: n, 상태: '대기', 주제: 'T', 파일이름: '', 인물: '일론 머스크', 직함: 'CEO', 출처: '', 출처링크: 'https://commons.wikimedia.org/wiki/File:Conversation_with_Elon_Musk_-_World_Economic_Forum_Annual_Meeting_2026.webm', 메모: memo, 자료: '- fact A' });
   set('Read Clip Sheet', [row(3, 'a'), row(4, 'b')]); set('List Clip Files', [{}]);
   const pc = await run('pick_clips.js', 'Pick Clips', [{}]);
@@ -109,7 +111,13 @@ export async function commonsPipeline(info) {
   const pr = sg[0].body.messages[0].content; assert(pr.includes('1 [') && pr.includes('S0: Solar') && pr.includes('(same transcript as C1)') && sg[0].prepared[0].segs.length === 5);
   const ans = (x, y) => [{ content: [{ type: 'text', text: JSON.stringify({ clips: { C1: { from: 0, to: 0, start_words: x[0], end_words: x[1] }, C2: { from: 9, to: 9, start_words: y[0], end_words: y[1] } } }) }] }];
   const A = ['Solar is five times better', 'we will launch AI satellites.'], B = ['The lowest cost place will', 'place will be space.'];
-  const cl = await run('clip_lines.js', 'Clip Lines', ans(A, B));
+  // 받아쓴 결과를 파일로 저장했다가 다시 읽어도 결과가 같아야 한다
+  const one = await run('clip_lines.js', 'x', ans(A, B));
+  await run('transcript_file.js', 'Transcript File', out['ElevenLabs Transcribe']);
+  const tf = out['Transcript File'][0]; assert(tf.json.name === cc[0].transcriptName && /^transcript_[\p{L}\p{N}_]+\.json$/u.test(tf.json.name));
+  set('Load Transcript', [JSON.parse(Buffer.from(tf.binary.data.data, 'base64').toString())]); delete out['ElevenLabs Transcribe'];
+  assert.equal((await run('clip_segments.js', 'x', out['Load Transcript']))[0].body.messages[0].content, sg[0].body.messages[0].content);
+  const cl = await run('clip_lines.js', 'Clip Lines', ans(A, B)); assert.deepEqual(cl, one);
   const T = o => [{ content: [{ type: 'text', text: '```json\n' + JSON.stringify(o) + '\n```' }] }];
   const good = Object.fromEntries(cl[0].clips.map(c => [c.id, Object.fromEntries(c.rows.map((x, i) => [i + 1, '가' + i]))]));
   const cr = await run('clip_ready.js', 'Clip Ready', T(good));

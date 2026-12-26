@@ -16,5 +16,7 @@ return $input.all().map((it, k) => {
   if (!small && f.size > 90e6) throw new Error('받아쓰기용 작은 변환본이 없습니다: ' + want);
   const date = t('DateTimeOriginal').slice(0, 10), title = want.replace(/^File:/, '').replace(/\.\w+$/, '');
   console.log(title + ' | ' + license + ' | ' + t('Artist') + ' | ' + Math.round(f.duration || 0) + '초 | 변환본 ' + (small ? small.height + 'p' : '원본'));
-  return { json: { url, audioUrl: small ? clean(small.src) : url, license, licenseUrl: t('LicenseUrl'), artist: t('Artist').slice(0, 60), title, date, page: f.descriptionurl || '', duration: f.duration } };
+  // 받아쓴 결과는 드라이브에 저장해 두고 같은 영상을 다시 쓸 때 재사용한다
+  const transcriptName = 'transcript_' + title.replace(/[^\p{L}\p{N}]+/gu, '_').slice(0, 120) + '.json';
+  return { json: { transcriptName, url, audioUrl: small ? clean(small.src) : url, license, licenseUrl: t('LicenseUrl'), artist: t('Artist').slice(0, 60), title, date, page: f.descriptionurl || '', duration: f.duration } };
 });

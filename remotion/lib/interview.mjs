@@ -46,7 +46,7 @@ export function fetchCommonsSegment({ clip, out }) {
     try {
       ff(['-user_agent', 'clip-renderer/1.0', '-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_on_network_error', '1', '-ss', String(a), '-t', String(round(b - a + 0.1)), '-i', clip.url, '-map', '0:v:0', '-map', '0:a:0', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '15', '-c:a', 'pcm_s16le', '-f', 'matroska', out], `${clip.name || ''} 위키미디어 구간 받기`);
       return { ...clip, start: 0, end: round(b - a) };
-    } catch (e) { last = e; spawnSync('sleep', [String(3 * (i + 1))]); }
+    } catch (e) { last = e; if (i < 2) spawnSync('sleep', [String(/429|Too Many/i.test(String(e.message)) ? 90 * (i + 1) : 3 * (i + 1))]); }
   }
   throw last;
 }
