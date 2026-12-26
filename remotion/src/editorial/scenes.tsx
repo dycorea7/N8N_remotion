@@ -1,4 +1,5 @@
 import React from 'react';
+import { fitStat } from '../statFit';
 import { AbsoluteFill, Img, useCurrentFrame, useVideoConfig } from 'remotion';
 import { Media } from '../Media';
 import { resolveSrc } from '../assets';
@@ -133,19 +134,25 @@ const Stat: React.FC<P> = ({ scene, index, lang, durationInFrames }) => {
   const p = counterProgress(step(frame), tm);
   const shown = fmt(p >= 1 ? target : target * p, v.decimals || 0, lang);
   const nChars = shown.length + (v.prefix || '').length;
-  const size = nChars > 7 ? 170 : nChars > 4 ? 230 : 300;
   const D = land ? 640 : 720;
+  // 글자가 빨간 원 밖으로 나가면 종이색과 섞여 안 보인다 → 원 안에 맞추고, 단위가 길면 숫자 아래 줄로 내린다
+  const base = nChars > 7 ? 170 : nChars > 4 ? 230 : 300, final = fmt(target, v.decimals || 0, lang);
+  const oneLine = fitStat(base, D * 0.88, v, final, 0.42, 0.34);
+  const below = !!v.suffix && oneLine < base * 0.8;
+  const size = below ? fitStat(base, D * 0.88, { prefix: v.prefix }, final, 0.42, 0) : oneLine;
+  const unit = below ? fitStat(Math.max(64, size * 0.36), D * 0.72, {}, v.suffix || '', 0, 0) : size * 0.34;
   return (
     <AbsoluteFill>
       <Bg grid />
       <Center>
         <div style={{ position: 'relative', width: D, height: D, display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center' }}>
           <RedDisc size={D} at={0} style={{ left: 0, top: 0 }} />
-          <div style={{ position: 'relative', display: 'flex', alignItems: 'baseline', color: C.card, fontFamily: F.serif, fontWeight: 700 }}>
+          <div style={{ position: 'relative', display: 'flex', alignItems: 'baseline', whiteSpace: 'nowrap', color: C.card, fontFamily: F.serif, fontWeight: 700 }}>
             {v.prefix && <span style={{ fontSize: size * 0.42, marginRight: 8 }}>{v.prefix}</span>}
             <span style={{ fontSize: size, letterSpacing: -size * 0.04, lineHeight: 1, fontVariantNumeric: 'tabular-nums' }}>{shown}</span>
-            {v.suffix && <span style={{ fontSize: size * 0.34, marginLeft: 10 }}>{v.suffix}</span>}
+            {v.suffix && !below && <span style={{ fontSize: unit, marginLeft: 10 }}>{v.suffix}</span>}
           </div>
+          {below && <div style={{ position: 'relative', marginTop: 14, color: C.card, fontFamily: F.serif, fontWeight: 700, fontSize: unit, lineHeight: 1.1, whiteSpace: 'nowrap' }}>{v.suffix}</div>}
           {v.label && <div style={{ position: 'relative', marginTop: 26 }}><Tag text={v.label} at={10} size={land ? 30 : 34} rot={2} /></div>}
         </div>
         {v.sub && (
