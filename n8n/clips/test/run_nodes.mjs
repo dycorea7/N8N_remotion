@@ -28,11 +28,15 @@ export async function pipeline(nasaSearch) {
   set('List Clip Files', [{ id: 'F1', name: 'clip one.MP4' }, { id: 'F2', name: '둘째.mp4'.normalize('NFD') }]);
   const pc = await run('pick_clips.js', 'Pick Clips', [{}]);
   assert.deepEqual(pc.map(x => [x.id, x.fileId, x.rowNumber, x.start, x.end]), [['C1', 'F1', 3, null, null], ['C2', 'F2', 5, 2, 7]]);
-  const seg = await run('clip_segments.js', 'Clip Segments', [speech(1, ['Hello and welcome to the show.', 'I think change is coming faster than anyone expected.', 'So start learning today.', 'Thank you.']), speech(0, ['One two three four five.', 'Six seven eight nine ten eleven.', 'Twelve thirteen fourteen.'])]);
-  const n2 = seg[0].prepared[1].segs.length;
-  const cr = await run('clip_ready.js', 'Clip Ready', [{ content: [{ type: 'text', text: 'ok ' + JSON.stringify({ clips: { C1: { from: 1, to: 2, ko: ['변화는 예상보다 훨씬 빨라요.', '오늘 배우기 시작하세요.'], gist: '빠르다' }, C2: { from: 0, to: 0, ko: Array(n2).fill('자막이에요.'), gist: 'g' } } }) }] }]);
+  set('ElevenLabs Transcribe', [speech(1, ['Hello and welcome to the show.', 'I think change is coming faster than anyone expected.', 'So start learning today.', 'Thank you.']), speech(0, ['One two three four five.', 'Six seven eight nine ten eleven.', 'Twelve thirteen fourteen.'])]);
+  await run('clip_segments.js', 'Clip Segments', out['ElevenLabs Transcribe']);
+  // 줄 번호가 밀려도 실제 말로 맞는 줄을 찾는다
+  const cl = await run('clip_lines.js', 'Clip Lines', [{ content: [{ type: 'text', text: 'ok ' + JSON.stringify({ clips: { C1: { from: 2, to: 3, start_words: 'I think change is coming', end_words: 'So start learning today.', gist: '빠르다' }, C2: {} } }) }] }]);
+  assert(cl[0].clips[0].original === 'I think change is coming faster than anyone expected. So start learning today.');
+  const ko = Object.fromEntries(cl[0].clips.map(c => [c.id, Object.fromEntries(c.rows.map((x, i) => [i + 1, '자막 ' + (i + 1)]))]));
+  const cr = await run('clip_ready.js', 'Clip Ready', [{ content: [{ type: 'text', text: JSON.stringify(ko) }] }]);
   const [a, b] = cr[0].clips;
-  assert(a.lines.length === 2 && a.start > 3 && a.lines[1].start < a.seconds && b.lines.length === n2 && b.start >= 1.5 && b.end <= 8);
+  assert(a.lines.length === cl[0].clips[0].rows.length && a.start > 3 && b.start >= 1.4 && b.end <= 8.5);
   const kit = JSON.parse(fs.readFileSync(path.join(dir, 'prompt_kit.json'), 'utf8'));
   const br = await run('build_request.js', 'Build Longform Request', [kit]);
   const pr = br[0].body.messages[0].content;
@@ -100,13 +104,20 @@ export async function commonsPipeline(info) {
   const cc = await run('commons_check.js', 'Commons Check', [info || { query: { pages: { 1: { videoinfo: [{ url: 'https://upload.wikimedia.org/wikipedia/commons/8/81/A.webm?utm_source=x', size: 3e8, mime: 'video/webm', duration: 2154, descriptionurl: 'https://commons.wikimedia.org/wiki/File:A.webm', derivatives: [{ src: 'https://upload.wikimedia.org/t/A.480p.webm', type: 'video/webm; codecs="vp9"', height: 480 }, { src: 'https://upload.wikimedia.org/t/A.240p.webm?utm=1', type: 'video/webm; codecs="vp9"', height: 240 }], extmetadata: { LicenseShortName: { value: 'CC BY 4.0' }, Artist: { value: '<a href="x">World Economic Forum</a>' }, DateTimeOriginal: { value: '2026-01-22' }, LicenseUrl: { value: 'https://creativecommons.org/licenses/by/4.0' } } }] } } } }]);
   assert(!/\?/.test(cc[0].url + cc[0].audioUrl) && cc[0].artist === 'World Economic Forum');
   const w = []; [['speaker_1', 'Welcome Elon to the stage.'], ['speaker_0', 'Solar is five times better in space.'], ['speaker_0', 'So we will launch AI satellites.'], ['speaker_1', 'Wow.'], ['speaker_0', 'The lowest cost place will be space.']].forEach(([s, x]) => x.split(' ').forEach(y => { const t = w.length * 0.4; w.push({ text: y, start: t, end: t + 0.35, type: 'word', speaker_id: s }); }));
-  const sg = await run('clip_segments.js', 'Clip Segments', [{ language_code: 'eng', words: w }]);
+  set('ElevenLabs Transcribe', [{ language_code: 'eng', words: w }]);
+  const sg = await run('clip_segments.js', 'Clip Segments', out['ElevenLabs Transcribe']);
   const pr = sg[0].body.messages[0].content; assert(pr.includes('1 [') && pr.includes('S0: Solar') && pr.includes('(same transcript as C1)') && sg[0].prepared[0].segs.length === 5);
-  const ans = (a, b) => [{ content: [{ type: 'text', text: JSON.stringify({ clips: { C1: { from: a[0], to: a[1], ko: ['가', '나', '다', '라'].slice(0, a[1] - a[0] + 1), gist: '' }, C2: { from: b[0], to: b[1], ko: ['가', '나', '다', '라', '마'].slice(0, b[1] - b[0] + 1), gist: '' } } }) }] }];
-  const cr = await run('clip_ready.js', 'Clip Ready', ans([1, 2], [4, 4]));
+  const ans = (x, y) => [{ content: [{ type: 'text', text: JSON.stringify({ clips: { C1: { from: 0, to: 0, start_words: x[0], end_words: x[1] }, C2: { from: 9, to: 9, start_words: y[0], end_words: y[1] } } }) }] }];
+  const A = ['Solar is five times better', 'we will launch AI satellites.'], B = ['The lowest cost place will', 'place will be space.'];
+  const cl = await run('clip_lines.js', 'Clip Lines', ans(A, B));
+  const T = o => [{ content: [{ type: 'text', text: '```json\n' + JSON.stringify(o) + '\n```' }] }];
+  const good = Object.fromEntries(cl[0].clips.map(c => [c.id, Object.fromEntries(c.rows.map((x, i) => [i + 1, '가' + i]))]));
+  const cr = await run('clip_ready.js', 'Clip Ready', T(good));
   assert(cr[0].facts === '- fact A' && cr[0].clips[0].url === cc[0].url && /CC BY 4.0/.test(cr[0].clips[0].credit) && cr[0].clips[1].start > cr[0].clips[0].end - 0.01);
-  await assert.rejects(run('clip_ready.js', 'x', ans([1, 2], [2, 2])), /겹칩니다/);
-  await assert.rejects(run('clip_ready.js', 'x', ans([0, 1], [4, 4])), /여러 사람/);
+  await assert.rejects(run('clip_ready.js', 'x', T({ C1: { 1: '가' }, C2: {} })), /줄 번호와 맞지/);
+  await assert.rejects(run('clip_lines.js', 'x', ans(A, A)), /겹칩니다/);
+  await assert.rejects(run('clip_lines.js', 'x', ans(['Welcome Elon to the stage.', 'better in space.'], B)), /여러 사람/);
+  await assert.rejects(run('clip_lines.js', 'x', ans(['He never said this', 'we will launch AI satellites.'], B)), /맞지 않습니다/);
   const br = await run('build_request.js', 'B', [JSON.parse(fs.readFileSync(path.join(dir, 'prompt_kit.json'), 'utf8'))]); assert(br[0].body.messages[0].content.endsWith('- fact A'));
   return cc[0];
 }
