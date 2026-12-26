@@ -118,7 +118,10 @@ export function sanitizeVisual(v, narration) {
   if (t === 'stat') {
     const value = num(v.value);
     if (value === null) return fallback;
-    return { ...out, value, prefix: clean(v.prefix, 4), suffix: clean(v.suffix, 6), label: clean(v.label, 28), sub: clean(v.sub, 40), decimals: Math.min(2, Math.max(0, Math.round(num(v.decimals) || (String(value).split('.')[1] || '').length))) };
+    // 단위에 괄호 설명이 붙으면("만 기 (스타마인드)") 단위 자리에서 잘린다 → 괄호 안은 아래 설명줄로 옮긴다
+    const sm = String(v.suffix == null ? '' : v.suffix).match(/^([^(（]*)[(（]([^)）]*)[)）]?\s*$/), note = sm ? sm[2].trim() : '';
+    const sub0 = String(v.sub == null ? '' : v.sub).trim(), sub = note && !sub0.includes(note) && sub0.length + note.length + 3 <= 40 ? (sub0 ? sub0 + ' · ' : '') + note : sub0;
+    return { ...out, value, prefix: clean(v.prefix, 4), suffix: clean(sm ? sm[1] : v.suffix, 6), label: clean(v.label, 28), sub: clean(sub, 40), decimals: Math.min(2, Math.max(0, Math.round(num(v.decimals) || (String(value).split('.')[1] || '').length))) };
   }
   if (t === 'chart') {
     const items = (Array.isArray(v.items) ? v.items : []).map(it => ({ label: clean(it && it.label, 10), value: num(it && it.value) })).filter(it => it.label && it.value !== null && it.value >= 0).slice(0, 5);

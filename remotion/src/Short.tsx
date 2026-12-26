@@ -1,6 +1,6 @@
 import React from 'react';
 import { AbsoluteFill, Audio, interpolate, Sequence, useCurrentFrame, useVideoConfig } from 'remotion';
-import { Chapter, ShortProps } from './types';
+import { Chapter, Scene, ShortProps } from './types';
 import { Theme, themeFor, SANS_FONT } from './theme';
 import { Background } from './Background';
 import { Captions } from './Captions';
@@ -24,7 +24,8 @@ import { BankCaptions, BankChrome, BankSceneView } from './bank/scenes';
 import { BANK_THEME, FONT_LOADS as BANK_FONTS } from './bank/util';
 import { ChannelLogo, LOGO_BOX, showLogo } from './ChannelLogo';
 import { InterviewLayer, duck } from './Interview';
-import { BoardReveal, SKIN_FONT_LOADS, SkinBackground, SkinWrap, isSkin, skinTheme } from './skins';
+import { BoardReveal, SKIN_FONT_LOADS, SkinBackground, SkinWrap, isSkin, photoTheme, skinTheme } from './skins';
+import { hasBg } from './SceneBg';
 
 loadFonts();
 
@@ -49,6 +50,7 @@ export const Short: React.FC<ShortProps> = (props) => {
   const View = bank ? BankSceneView : ed ? EditorialSceneView : pop ? PopSceneView : hud ? HudSceneView : glyph ? GlyphSceneView : SceneView;
   const t = frame / fps;
   const hit = props.scenes.findIndex(s => t >= s.start && t < s.end), sceneIndex = Math.max(0, hit < 0 && t > 0 ? props.scenes.length - 1 : hit);
+  const onPhoto = (s?: Scene) => !!s && (hasBg(s.visual) || s.visual.type === 'image');
   const musicVol = props.musicVolume ?? 0.16;
   const logo = showLogo(props.logo, width, height);
   return (
@@ -63,7 +65,7 @@ export const Short: React.FC<ShortProps> = (props) => {
         const ov = i < props.scenes.length - 1 ? Math.min(OVERLAP, Math.floor(dur / 3)) : 0;
         return (
           <Sequence key={i} from={from} durationInFrames={dur + ov} name={`${i}:${s.visual.type}`}>
-            <BoardReveal on={skin === 'whiteboard'}><View scene={s} theme={theme as any} index={i} durationInFrames={dur + ov} overlap={ov} lang={props.lang} category={props.category} /></BoardReveal>
+            <BoardReveal on={skin === 'whiteboard'}><AbsoluteFill className={skin && onPhoto(s) ? 'on-photo' : undefined}><View scene={s} theme={(onPhoto(s) ? photoTheme(skin, theme) : theme) as any} index={i} durationInFrames={dur + ov} overlap={ov} lang={props.lang} category={props.category} /></AbsoluteFill></BoardReveal>
           </Sequence>
         );
       })}
@@ -76,7 +78,7 @@ export const Short: React.FC<ShortProps> = (props) => {
       {ed && <EditorialChrome index={sceneIndex} count={props.scenes.length} logo={logo} />}
       {bank && <BankChrome index={sceneIndex} count={props.scenes.length} logo={logo} />}
       {bank ? <BankCaptions captions={props.captions} lang={props.lang} /> : ed ? <EditorialCaptions captions={props.captions} lang={props.lang} /> : pop ? <PopCaptions captions={props.captions} lang={props.lang} /> : hud ? <HudCaptions captions={props.captions} lang={props.lang} /> : <Captions captions={props.captions} theme={theme} lang={props.lang} />}
-      {!hud && !pop && !ed && !bank && landscape && props.chapters && props.chapters.length > 1 && <ChapterLabel chapters={props.chapters} t={t} theme={theme} left={logo ? LOGO_BOX.x + LOGO_BOX.w + 22 : 56} />}
+      {!hud && !pop && !ed && !bank && landscape && props.chapters && props.chapters.length > 1 && <ChapterLabel chapters={props.chapters} t={t} theme={onPhoto(props.scenes[sceneIndex]) ? photoTheme(skin, theme) : theme} left={logo ? LOGO_BOX.x + LOGO_BOX.w + 22 : 56} />}
       <InterviewLayer scenes={props.scenes} />
       {logo && <ChannelLogo />}
       {/* 진행 바 */}
