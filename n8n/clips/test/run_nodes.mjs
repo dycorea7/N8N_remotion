@@ -127,6 +127,7 @@ export async function commonsPipeline(info) {
   const cr = await run('clip_ready.js', 'Clip Ready', T(good));
   assert(cr[0].facts === '- fact A' && cr[0].clips[0].url === cc[0].url && /CC BY 4.0/.test(cr[0].clips[0].credit) && cr[0].clips[1].start > cr[0].clips[0].end - 0.01);
   await assert.rejects(run('clip_ready.js', 'x', T({ C1: { 1: '가' }, C2: {} })), /줄 번호와 맞지/);
+  { const [m] = await run('clip_ready.js', 'x', T({ ...good, C1: { ...good.C1, 2: '' } })), c = cl[0].clips[0]; assert(c.rows.length === 2 && m.clips[0].lines.length === 1 && m.clips[0].lines[0].end === c.rows[1].end); }
   await assert.rejects(run('clip_lines.js', 'x', ans(A, A)), /겹칩니다/);
   await assert.rejects(run('clip_lines.js', 'x', ans(['Welcome Elon to the stage.', 'better in space.'], B)), /여러 사람/);
   await assert.rejects(run('clip_lines.js', 'x', ans(['He never said this', 'we will launch AI satellites.'], B)), /맞지 않습니다/);
