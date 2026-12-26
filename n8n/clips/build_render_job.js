@@ -98,12 +98,15 @@ if (pool.length) {
   musicName = pick.name;
 }
 
-const jobId = 'lf_' + $now.toFormat('yyyyMMdd_HHmmss') + '_' + Math.random().toString(36).slice(2, 7);
+const jobId = 'iv_' + $now.toFormat('yyyyMMdd_HHmmss') + '_' + Math.random().toString(36).slice(2, 7);
 const job = {
   job_id: jobId, format: 'long', fps: 24, lang: p.subtitleLang, category: p.category, title: p.title,
   chapters: p.chapters, thumbnail: Object.assign({}, p.thumbnail, { src: thumbSrc }),
   scenes, alignment: tts.alignment, audio_url: 'https://drive.google.com/uc?export=download&id=' + voiceId,
-  music_url: musicUrl, music_volume: MUSIC_VOLUME, style: pickStyle(p)
+  music_url: musicUrl, music_volume: MUSIC_VOLUME, style: pickStyle(p),
+  // 렌더만 실패했을 때 '이어 하기' 워크플로우가 이 정보로 승인·업로드까지 마친다
+  meta: { topic: p.topic, description: p.description, hashtags: p.hashtags, tagStr: p.tagStr, warnings: p.warnings, shortVideoId: p.shortVideoId, shortViews: p.shortViews,
+    clipRows: $('Pick Clips').all().map(i => i.json.rowNumber), imagesOk }
 };
 const text = JSON.stringify(job);
 console.log('job ' + jobId + ' | ' + Math.round(text.length / 1024) + 'KB | 실사 영상 ' + clips + ' + 그래픽 뒤 ' + bgClips + ' | AI 그림 ' + imagesOk + ' ok / ' + imagesFailed + ' failed | 글씨만 나오는 장면 ' + textOnly + ' | music: ' + musicName);

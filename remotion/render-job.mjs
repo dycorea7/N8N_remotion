@@ -17,7 +17,7 @@ import { prepare } from './lib/prepare.mjs';
 import { sliceLongJob } from './lib/slice.mjs';
 import { film3d } from './lib/film3d.mjs';
 import { probeDuration, sceneDurations, clipAlignment } from './lib/cliptiming.mjs';
-import { buildVoice, collectClips, cutClip, fetchCommonsSegment, insertClips, isCommons, measureLoudness } from './lib/interview.mjs';
+import { buildVoice, collectClips, cutClip, downloadCommons, fetchCommonsSegment, insertClips, isCommons, measureLoudness } from './lib/interview.mjs';
 import { fetchNasaClip } from './lib/nasa.mjs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
@@ -149,17 +149,24 @@ let interviews = [];
 if (ivList.length) {
   const voice = path.join(dir, 'voice.mp3'), narrationOnly = path.join(dir, 'voice_narration.mp3');
   const lufs = measureLoudness(voice);
+  const originals = new Map(); // 위키미디어 원본: 주소마다 한 번만 받는다
   for (const x of ivList) {
     const file = path.join(dir, `iv_src_${x.k}`);
     let clip = x.clip;
-    if (isCommons(clip.url)) clip = fetchCommonsSegment({ clip, out: file });
+    let original = null;
+    if (isCommons(clip.url)) {
+      if (!originals.has(clip.url)) originals.set(clip.url, await downloadCommons(clip.url, path.join(dir, `iv_original_${originals.size}`)));
+      original = originals.get(clip.url);
+      if (!original) clip = fetchCommonsSegment({ clip, out: file });
+    }
     else if (/^https?:\/\//.test(String(x.clip.url || ''))) fs.writeFileSync(file, await fetchBuf(x.clip.url, 120e6));
     else fs.copyFileSync(String(x.clip.url), file);
-    const c = cutClip({ file, clip, dir, k: x.k, fps: Number(job.fps) || 30, voiceLufs: lufs && lufs.i, size: job.format === 'long' ? [1920, 1080] : [1080, 1920] });
+    const c = cutClip({ file: original || file, clip, dir, k: x.k, fps: Number(job.fps) || 30, voiceLufs: lufs && lufs.i, size: job.format === 'long' ? [1920, 1080] : [1080, 1920] });
     Object.assign(x, { dur: c.dur, audio: c.audio, video: `${rel}/iv_${x.k}.mp4`, poster: `${rel}/iv_${x.k}.jpg` });
     fs.rmSync(file, { force: true });
     console.log(`인터뷰 ${x.k + 1} ${x.clip.name || ''} ${c.dur}초 (소리 ${c.gain > 0 ? '+' : ''}${c.gain}dB)`);
   }
+  for (const f of originals.values()) if (f) fs.rmSync(f, { force: true });
   const ins = insertClips(job, ivList);
   fs.renameSync(voice, narrationOnly);
   buildVoice({ voice: narrationOnly, pieces: ins.pieces, audios: Object.fromEntries(ivList.map(x => [x.k, x.audio])), out: voice });

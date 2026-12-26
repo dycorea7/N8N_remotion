@@ -6,14 +6,17 @@
 //   3) buildVoice    : 나레이션을 끊은 자리에 클립 소리를 넣어 음성 파일 하나로 만든다
 // 클립 소리가 음성 파일 안에 들어가므로 영상 스타일(classic·editorial·keynote…)과 상관없이 똑같이 동작한다.
 import { spawnSync } from 'node:child_process';
+import fs from 'node:fs';
+import { Readable } from 'node:stream';
+import { pipeline } from 'node:stream/promises';
 import path from 'node:path';
 
 const GAP = 0.25;          // 클립이 끝나고 나레이션이 다시 시작하기 전 쉼 (초)
 export const MAX_CLIP_SEC = 45;
 
-function run(cmd, args) { return spawnSync(cmd, args, { encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }); }
-function ff(args, what) {
-  const r = run('ffmpeg', ['-hide_banner', '-nostdin', '-y', ...args]);
+function run(cmd, args, timeout) { return spawnSync(cmd, args, { timeout, encoding: 'utf8', maxBuffer: 64 * 1024 * 1024 }); }
+function ff(args, what, timeout) {
+  const r = run('ffmpeg', ['-hide_banner', '-nostdin', '-y', ...args], timeout);
   if (r.status !== 0) throw new Error(`${what} 실패: ${String(r.stderr || r.error || '').slice(-300)}`);
   return r;
 }
@@ -44,7 +47,8 @@ export function fetchCommonsSegment({ clip, out }) {
   let last;
   for (let i = 0; i < 3; i++) {
     try {
-      ff(['-user_agent', 'clip-renderer/1.0', '-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_on_network_error', '1', '-ss', String(a), '-t', String(round(b - a + 0.1)), '-i', clip.url, '-map', '0:v:0', '-map', '0:a:0', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '15', '-c:a', 'pcm_s16le', '-f', 'matroska', out], `${clip.name || ''} 위키미디어 구간 받기`);
+      ff(['-user_agent', 'clip-renderer/1.0', '-reconnect', '1', '-reconnect_streamed', '1', '-reconnect_on_network_error', '1', '-ss', String(a), '-t', String(round(b - a + 0.1)), '-i', clip.url, '-map', '0:v:0', '-map', '0:a:0', '-c:v', 'libx264', '-preset', 'veryfast', '-crf', '15', '-c:a', 'pcm_s16le', '-f', 'matroska', out], `${clip.name || ''} 위키미디어 구간 받기`, 4 * 60e3);
+      if (!okSegment(out, b - a)) throw new Error(`${clip.name || ''} 위키미디어 구간이 비었거나 짧습니다 (429 가능)`);
       return { ...clip, start: 0, end: round(b - a) };
     } catch (e) { last = e; if (i < 2) spawnSync('sleep', [String(/429|Too Many/i.test(String(e.message)) ? 90 * (i + 1) : 3 * (i + 1))]); }
   }
@@ -61,6 +65,35 @@ export function collectClips(job) {
     for (const c of s.clipAfter || []) out.push({ at: Math.min(i + 1, scenes.length - 1), clip: c });
   });
   return out.map((x, k) => ({ ...x, k })).sort((a, b) => a.at - b.at || a.k - b.k);
+}
+
+/** 구간 파일에 화면과 소리가 모두 있고 길이가 맞는지. 서버가 중간에 끊으면 ffmpeg는 빈 파일을 만들고도 성공으로 끝난다 */
+const okSegment = (file, sec) => { try { const i = probe(file); return !!(i.video && i.audio && i.duration > sec - 0.6); } catch { return false; } };
+
+/**
+ * 위키미디어 원본을 한 번만 받는다 (같은 영상의 여러 구간을 구간마다 따로 요청하면 429로 막힌다).
+ * 너무 크거나 받지 못하면 null → 구간만 받는 방식으로 넘어간다
+ */
+export async function downloadCommons(url, out, { maxBytes = 900e6, tries = 4, wait = s => new Promise(ok => setTimeout(ok, s * 1000)) } = {}) {
+  for (let i = 0; i < tries; i++) {
+    let pause = 15 * (i + 1);
+    try {
+      const res = await fetch(url, { headers: { 'user-agent': 'clip-renderer/1.0' }, signal: AbortSignal.timeout(15 * 60e3) });
+      const size = Number(res.headers.get('content-length')) || 0;
+      if (res.status === 429 || res.status >= 500) { pause = Math.min(300, Number(res.headers.get('retry-after')) || 60 * (i + 1)); await res.body?.cancel(); throw new Error(`HTTP ${res.status}`); }
+      if (!res.ok || size > maxBytes) { await res.body?.cancel(); console.log(`위키미디어 원본 받기 건너뜀: HTTP ${res.status}, ${Math.round(size / 1e6)}MB`); return null; }
+      await pipeline(Readable.fromWeb(res.body), fs.createWriteStream(out));
+      const got = fs.statSync(out).size;
+      if (size && got !== size) throw new Error(`받은 크기가 다릅니다 (${got}/${size})`);
+      console.log(`위키미디어 원본 ${Math.round(got / 1e6)}MB 받음`);
+      return out;
+    } catch (e) {
+      console.log(`위키미디어 원본 받기 ${i + 1}번째 실패: ${e.message}`);
+      if (i < tries - 1) await wait(pause);
+    }
+  }
+  fs.rmSync(out, { force: true });
+  return null;
 }
 
 /** 원본 파일 → 화면(mp4, 소리 없음) + 소리(wav). voiceLufs에 맞춰 소리 크기를 조절한다 */
