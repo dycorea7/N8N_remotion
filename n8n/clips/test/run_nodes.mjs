@@ -13,7 +13,8 @@ const $now = { toFormat: () => '20260101_000000' };
 export async function run(file, name, input) {
   const inp = items(input);
   const log = []; const con = { log: (...a) => log.push(a.join(' ')) };
-  out[name] = items(await new AF('$', '$json', '$input', '$now', 'console', fs.readFileSync(path.join(dir, file), 'utf8'))($, inp[0].json, { all: () => inp, first: () => inp[0] }, $now, con));
+  const self = { helpers: { getBinaryDataBuffer: async (i, p) => Buffer.from(inp[i].binary[p].data, 'base64') } };
+  out[name] = items(await new AF('$', '$json', '$input', '$now', 'console', fs.readFileSync(path.join(dir, file), 'utf8')).call(self, $, inp[0].json, { all: () => inp, first: () => inp[0] }, $now, con));
   if (process.env.V) console.log('·', name, '|', log.join(' / ').slice(0, 300));
   return out[name].map(x => x.json);
 }
@@ -115,7 +116,10 @@ export async function commonsPipeline(info) {
   const one = await run('clip_lines.js', 'x', ans(A, B));
   await run('transcript_file.js', 'Transcript File', out['ElevenLabs Transcribe']);
   const tf = out['Transcript File'][0]; assert(tf.json.name === cc[0].transcriptName && /^transcript_[\p{L}\p{N}_]+\.json$/u.test(tf.json.name));
-  set('Load Transcript', [JSON.parse(Buffer.from(tf.binary.data.data, 'base64').toString())]); delete out['ElevenLabs Transcribe'];
+  assert.deepEqual(await run('find_transcript.js', 'Find Transcript', cc), [{ transcriptName: tf.json.name, fileId: '', saved: false }]);
+  set('List Clip Files', [{ id: 'other', name: 'b.json' }, { id: 'T1', name: tf.json.name }]);
+  assert((await run('find_transcript.js', 'Find Transcript', cc))[0].fileId === 'T1');
+  await run('load_transcript.js', 'Load Transcript', [tf]); delete out['ElevenLabs Transcribe'];
   assert.equal((await run('clip_segments.js', 'x', out['Load Transcript']))[0].body.messages[0].content, sg[0].body.messages[0].content);
   const cl = await run('clip_lines.js', 'Clip Lines', ans(A, B)); assert.deepEqual(cl, one);
   const T = o => [{ content: [{ type: 'text', text: '```json\n' + JSON.stringify(o) + '\n```' }] }];
